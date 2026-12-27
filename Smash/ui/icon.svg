@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Bastion 17</title>
+  <rect x="4" y="4" width="248" height="248" rx="40" fill="#071c26"/>
+  <path d="M30 33h48v24h26V33h48v24h26V33h48v148l-98 52-98-52z" fill="#64f1cb"/>
+  <path d="M49 78h158v91l-79 42-79-42z" fill="#071c26"/>
+  <path d="M92 93h21v88l-25-13v-48l-19 8v-22z" fill="#f5f4e9"/>
+  <path d="M125 93h66v22l-31 60-29 15 34-75h-40z" fill="#ff9c4a"/>
+</svg>

@@ -1,0 +1,22 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="1_game"]
+[ext_resource type="Script" path="res://game/network.gd" id="2_network"]
+[ext_resource type="Script" path="res://art/world.gd" id="3_art"]
+[ext_resource type="Script" path="res://ui/interface.gd" id="4_ui"]
+[ext_resource type="Script" path="res://audio/sfx.gd" id="5_audio"]
+
+[node name="Bastion" type="Node"]
+script = ExtResource("1_game")
+
+[node name="Session" type="Node" parent="."]
+script = ExtResource("2_network")
+
+[node name="Port" type="Node3D" parent="."]
+script = ExtResource("3_art")
+
+[node name="Interface" type="CanvasLayer" parent="."]
+script = ExtResource("4_ui")
+
+[node name="Sound" type="Node" parent="."]
+script = ExtResource("5_audio")

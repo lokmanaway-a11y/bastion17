@@ -1,0 +1,318 @@
+extends Node3D
+const Arena = preload("res://game/arena.gd")
+const Catalog = preload("res://game/catalog.gd")
+const Hangar = preload("res://art/hangar.gd")
+const Actor = preload("res://art/actor.gd")
+const Quay = preload("res://art/quay.gd")
+const Markers = preload("res://art/markers.gd")
+const Shapes = preload("res://art/shapes.gd")
+const Sight = preload("res://art/sight.gd")
+const Chest = preload("res://art/chest.gd")
+const Gear = preload("res://art/field_gear.gd")
+const VIEW_SIZE := 18.9
+var sight := Sight.new()
+var markers := Markers.new()
+var stains := []
+var stain_mesh:ArrayMesh
+var quay:Quay
+var heroes := {}
+var mobs := {}
+var drops := {}
+var throwables := {}
+var active := Node3D.new()
+
+var camera := Camera3D.new()
+var sun := DirectionalLight3D.new()
+var env := Environment.new()
+var hangar := Hangar.new()
+var in_menu := true
+
+func _ready():
+	var sky := WorldEnvironment.new()
+	sky.environment = env
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("101e2b")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("aecfe6")
+	env.ambient_light_energy = .50
+	add_child(sky)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.shadow_enabled = true
+	sun.shadow_bias = .04
+	sun.shadow_normal_bias = 1.0
+	sun.light_energy = .99
+	sun.light_color = Color("ffedce")
+	sun.rotation_degrees = Vector3(-49,-39,0)
+	add_child(sun)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.current = true
+	add_child(camera)
+	add_child(hangar)
+	add_child(active)
+	add_child(sight)
+	add_child(markers)
+	markers.sight = sight
+	markers.camera = camera
+	markers.heroes = heroes
+	markers.mobs = mobs
+	get_viewport().size_changed.connect(_resize)
+
+func _resize():
+	if in_menu:
+		var size := get_viewport().get_visible_rect().size
+		var offset := .24 if hangar.squad_visible else .20
+		var focus := Vector3(-camera.size*size.x/size.y*offset,1.21,0)
+		camera.position = focus + Vector3(0,3.8,12)
+		camera.look_at(focus)
+
+func show_menu(cls:int,squad:Array[int] = []):
+	in_menu = true
+	sight.reset()
+	hangar.visible = true
+	active.visible = false
+	markers.visible = false
+	if quay:
+		quay.visible = false
+	hangar.select(cls,squad)
+	camera.size = 3.78
+	camera.far = 26.0
+	sun.light_energy = .93
+	env.ambient_light_energy = .50
+	sun.rotation_degrees = Vector3(-49,-39,0)
+	sun.directional_shadow_max_distance = 23.0
+	_resize()
+
+func show_game():
+	in_menu = false
+	hangar.visible = false
+	camera.size = VIEW_SIZE
+	camera.far = 54.0
+	sun.light_energy = .64
+	env.ambient_light_energy = .33
+	sun.rotation_degrees = Vector3(-44,-52,0)
+	sun.directional_shadow_max_distance = 64.0
+
+	if not quay:
+		quay = Quay.new()
+		add_child(quay)
+	quay.visible = true
+	quay.set_open([],0.0)
+	for node in active.get_children():
+		node.queue_free()
+	active.visible = true
+	markers.visible = true
+	markers.clear_all()
+	stains.clear()
+	heroes.clear()
+	mobs.clear()
+	drops.clear()
+	throwables.clear()
+	_follow(Vector2.ZERO)
+
+func _follow(pos:Vector2):
+	var focus := Vector3(pos.x,Arena.ground_height(pos)+1.33,pos.y)
+	camera.position = focus+Vector3(0,32,21)
+	camera.look_at(focus)
+
+func aim_direction(screen_pos:Vector2,local_id:int) -> Vector2:
+	if not heroes.has(local_id):
+		return Vector2.ZERO
+	var actor:Actor = heroes[local_id]
+	var center := camera.unproject_position(actor.position+Vector3.UP*1.35)
+	if center.distance_squared_to(screen_pos)<256.0:
+		return Vector2.ZERO
+	var ray := camera.project_ray_origin(screen_pos)
+	var dir := camera.project_ray_normal(screen_pos)
+	var p := ray+dir*((actor.position.y+1.35-ray.y)/dir.y)
+	return (Vector2(p.x,p.z)-actor.root_pos).normalized()
+
+func aim_position(direction: Vector2, local_id: int) -> Vector2:
+	if not heroes.has(local_id):
+		return get_viewport().get_visible_rect().get_center()
+	var actor: Actor = heroes[local_id]
+	var reach := direction.normalized()*5.4
+	return camera.unproject_position(actor.position+Vector3(reach.x,1.35,reach.y))
+
+func _entities(group:Dictionary,data:Dictionary,dt:float,t:float,local_id:int):
+	for id in group.keys():
+		if not data.has(id):
+			group[id].queue_free()
+			group.erase(id)
+	for id in data:
+		var record:Dictionary = data[id]
+		if not group.has(id):
+			var actor := Actor.new()
+			actor.setup(record.get("kind","soldier"),record,id)
+			active.add_child(actor)
+			group[id] = actor
+		var target := Vector3.INF
+		var victim: Actor = heroes.get(record.get("capture_target", 0))
+		if victim:
+			target = victim.position + Vector3.UP * 1.36
+		group[id].pose(record,dt,t,id==local_id,target)
+
+func render(state:Dictionary,local_id:int,dt:float):
+	if in_menu or state.is_empty():
+		return
+	var armory: Vector2 = state.armory_pos
+	quay.armory.position = Vector3(armory.x,Arena.ground_height(armory),armory.y)
+	quay.set_open(state.opened,dt)
+	_entities(heroes,state.players,dt,state.time,local_id)
+	_entities(mobs,state.enemies,dt,state.time,-1)
+	var viewer := local_id
+	if state.players[local_id].life == "dead":
+		for id in heroes:
+			if state.players[id].hp > 0:
+				viewer = id
+				break
+	var eye: Vector2 = heroes[viewer].root_pos
+	_follow(eye)
+	sight.update(camera,eye,state.opened,armory,state.players[viewer].get("vision",Catalog.BASE_VISION),
+		state.get("wendigo_active",false))
+	for id in heroes:
+		heroes[id].visible = state.players[id].life != "dead" and (id == viewer or sight.visible_at(heroes[id].root_pos))
+	var visible_wendigo := Vector3.INF
+	for id in mobs:
+		var actor: Actor = mobs[id]
+		var enemy: Dictionary = state.enemies[id]
+		var wendigo: bool = enemy.kind == "wendigo"
+		actor.visible = sight.visible_at(actor.root_pos, Sight.WENDIGO_VISIBLE_RANGE if wendigo else 0.0)
+		if wendigo and actor.visible:
+			visible_wendigo = actor.position
+	sight.mark_wendigo(visible_wendigo)
+	for sector in quay.weapon_vendors.size():
+		var vendor: Node3D = quay.weapon_vendors[sector]
+		vendor.visible = (sector == 0 or sector in state.opened) and sight.visible_at(Arena.WEAPON_SITES[sector])
+	_render_throwables(state.get("throwables",{}),state.time,dt)
+	for id in drops.keys():
+		if not state.drops.has(id):
+			drops[id].queue_free()
+			drops.erase(id)
+
+	for id in state.drops:
+		var record:Dictionary = state.drops[id]
+		if not drops.has(id):
+			drops[id] = _pickup(record)
+		var node:Node3D = drops[id]
+		var reserved: int = record.get("owner",0)
+		node.visible = (reserved in [0,local_id] and sight.visible_at(record.pos)
+			and (record.ttl>2 or fmod(state.time,.36)>.11))
+		var height := Arena.ground_height(record.pos)
+		if record.kind == "chest":
+			node.rotation.y = -0.30+sin(state.time*1.35)*.13
+			node.position.y = height+.10 + sin(state.time*3.1)*.056
+		else:
+			node.rotation.y = state.time*2.7
+			node.position.y = height+.79+sin(state.time*4.6)*.103
+	for stain in stains:
+		stain.visible = sight.visible_at(Vector2(stain.position.x,stain.position.z))
+	markers.update_markers(state,local_id,dt)
+
+func _render_throwables(records: Dictionary, time: float, dt: float):
+	for id in throwables.keys():
+		if not records.has(id):
+			throwables[id].queue_free()
+			throwables.erase(id)
+	for id in records:
+		var record: Dictionary = records[id]
+		var p: Vector2 = record.pos
+		var flight: float = record.get("flight",0.0)
+		var cycle := 1.0-clampf(flight/maxf(.001,record.get("flight_duration",.5)),0.0,1.0)
+		var bounce := sin(PI*cycle)*1.44+(1.0-cycle)*1.02
+		var floor_y := Arena.ground_height(p)
+		var decoy: bool = record.kind == "decoy"
+		var base_height := .06 if decoy else .22
+		var at := Vector3(p.x,floor_y+base_height+bounce,p.y)
+		if not throwables.has(id):
+			var item := Gear.throwable(record.kind)
+			active.add_child(item)
+			item.position = at
+			throwables[id] = item
+		var node: Node3D = throwables[id]
+		node.position = node.position.lerp(at,1.0-exp(-dt*38.0))
+		if flight > 0.0:
+			node.rotation = Vector3(cycle*TAU,cycle*5.2,cycle*2.1)
+		elif decoy:
+			node.rotation = Vector3(-.26,.15*sin(time*2.8),.035*sin(time*6.2))
+		else:
+			node.rotation = Vector3(0,.39*sin(time*1.8),0)
+		node.visible = sight.visible_at(p)
+
+func fx(events:Array):
+	if in_menu:
+		return
+	markers.fx(events)
+	for e in events:
+		if e.type=="kill" and sight.visible_at(e.pos):
+			_remains(e.pos,1.83 if e.kind in ["raclure","wendigo","symbiote"] else randf_range(.53,.961))
+		elif e.type=="hit" and e.get("bleeding",false) and sight.visible_at(e.pos) and randf()<.31:
+			_remains(e.pos,randf_range(.26,.43))
+
+func _pickup(record: Dictionary) -> Node3D:
+	var kind: String = record.kind
+	var pos: Vector2 = record.pos
+	var at := Vector3(pos.x,Arena.ground_height(pos),pos.y)
+	if kind == "chest":
+		var team: bool = record.get("scope","personal") == "team"
+		var chest: Node3D
+		if team:
+			chest = Gear.team_chest(active)
+		else:
+			chest = Chest.new()
+			active.add_child(chest)
+		chest.position = at
+		Shapes.glow(chest,Vector3(0,.12,0),Vector2(3.43,3.43),Color("55edcba9") if team else Color("ffb328c8"))
+		var ring := Shapes.new()
+		for q in 4:
+			ring.arc(Vector3(0,.126,0),1.12,.058,Color("78ffd800") if team else Color("ffcf5700"),q*PI*.5+.11,(q+1)*PI*.5-.11,12)
+		ring.place(chest,false)
+		return chest
+	var accent:Color = Catalog.BONUSES[kind].color
+	var m := Shapes.new()
+	var lit := Color(accent,0)
+	m.box(Vector3.ZERO,Vector3(.65,.66,.65),Color("163343"),.088,Basis.IDENTITY,.068)
+	for s in [-1,1]:
+		m.box(Vector3(0,.27*s,0),Vector3(.66,.079,.66),lit,.081)
+		m.box(Vector3(.327*s,0,0),Vector3(.022,.098,.307),lit)
+		m.box(Vector3(0,0,.327*s),Vector3(.307,.098,.022),lit)
+	match kind:
+		"heal":
+			for s in [-1,1]:
+				m.box(Vector3(.327*s,0,0),Vector3(.022,.338,.106),lit)
+				m.box(Vector3(0,0,.327*s),Vector3(.106,.338,.022),lit)
+			m.box(Vector3(0,.345,0),Vector3(.126,.04,.424),lit)
+			m.box(Vector3(0,.345,0),Vector3(.424,.04,.126),lit)
+		"shield":
+			m.arc(Vector3(0,.345,0),.223,.071,lit,0,TAU,6)
+		"cash":
+			m.arc(Vector3(0,.345,0),.213,.076,lit,.57,TAU-.57,11)
+		"freeze":
+			for i in 3:
+				m.box(Vector3(0,.345,0),Vector3(.064,.037,.473),lit,0,Basis(Vector3.UP,i*PI/3))
+		"fury":
+			for i in [-1,0,1]:
+				m.box(Vector3(i*.14,.345,0),Vector3(.069,.034,.331),lit,0,Basis(Vector3.UP,.334))
+	m.arc(Vector3(0,-.572,0),.671,.039,lit)
+	var node := m.place(active)
+	node.position = at
+	Shapes.glow(node,Vector3(0,-.564,0),Vector2(3.43,3.43),Color(accent,.599))
+	return node
+
+func _remains(p:Vector2,size:float):
+	if not stain_mesh:
+		var m := Shapes.new()
+		m.tube(Vector3.ZERO,Vector3.UP*.004,.39,Color("622330"),11)
+		for j in 17:
+			var a := Vector3(randf_range(-.71,.71),.003,randf_range(-.65,.65))
+			m.tube(a,a+Vector3.UP*.003,randf_range(.037,.191),Color("752731").darkened((j%3)*.07),7)
+		stain_mesh = m.mesh()
+	var stain := MeshInstance3D.new()
+	stain.mesh = stain_mesh
+	stain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	stain.position = Vector3(p.x,Arena.ground_height(p)+.041+randf()*.012,p.y)
+	stain.rotation.y = randf()*TAU
+	stain.scale = Vector3.ONE*size
+	active.add_child(stain)
+	stains.append(stain)
+	if stains.size()>42:
+		stains.pop_front().queue_free()

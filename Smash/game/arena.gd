@@ -1,0 +1,208 @@
+extends RefCounted
+
+# Plan du bastion en coordonnées X/Z. Chaque secteur assemble des parcelles fixes.
+const BOUNDS := Rect2(-36, -30, 72, 60)
+const ROOMS := [
+	{"name": "Quai 17", "short": "QUAI 17", "rect": Rect2(-16, -13, 32, 26),
+		"cells": [Rect2(-16, -13, 27, 5), Rect2(-16, -8, 32, 16), Rect2(-11, 8, 27, 5)],
+		"tint": Color("e6b36c"), "sign": Vector2(0, -5.8)},
+	{"name": "Centrale", "short": "CENTRALE", "rect": Rect2(-22, -30, 31, 17),
+		"cells": [Rect2(-22, -30, 18, 4), Rect2(-22, -26, 31, 6), Rect2(-10, -20, 19, 7),
+			Rect2(-26, -26, 4, 6), Rect2(9, -22, 8, 6)],
+		"tint": Color("74d5b3"), "sign": Vector2(-1, -18.4)},
+	{"name": "Hangar gelé", "short": "HANGAR GELÉ", "rect": Rect2(16, -16, 20, 28),
+		"cells": [Rect2(25, -16, 11, 10), Rect2(16, -6, 20, 13), Rect2(21, 7, 15, 5),
+			Rect2(17, -22, 14, 6), Rect2(16, 12, 11, 3)],
+		"tint": Color("9cd8ff"), "sign": Vector2(22, 0)},
+	{"name": "Terminal déserté", "short": "TERMINAL", "rect": Rect2(-9, 13, 30, 17),
+		"cells": [Rect2(-9, 13, 16, 5), Rect2(-9, 18, 30, 8), Rect2(2, 26, 19, 4),
+			Rect2(16, 15, 11, 3), Rect2(-19, 18, 10, 6)],
+		"tint": Color("e4b089"), "sign": Vector2(-1.5, 17.4)},
+	{"name": "Dépôt ferroviaire", "short": "DÉPÔT", "rect": Rect2(-36, -11, 20, 23),
+		"cells": [Rect2(-24, -5, 8, 11), Rect2(-36, -11, 12, 17), Rect2(-36, 6, 9, 6),
+			Rect2(-30, -26, 4, 6), Rect2(-30, -20, 6, 9), Rect2(-34, 12, 6, 6), Rect2(-34, 18, 15, 6)],
+		"tint": Color("e99b73"), "sign": Vector2(-21.7, -.1)}
+]
+const STARTS := [Vector2(0, 0), Vector2(1.7, 1.3), Vector2(-1.7, 1.3), Vector2(0, -1.7)]
+# Clear sites in the starting quay, available while every gate is closed.
+const ARMORY_SITES := [Vector2(0, 9), Vector2(-11, -1.5), Vector2(11.5, 2.7), Vector2(-1, -8.5)]
+const ARMORY_FOOTPRINT := Rect2(-1.31, .44, 2.62, .42)
+const ARMORY_RANGE := 3.3
+const ARMORY_HEIGHT_TOLERANCE := 0.58
+const WEAPON_SITES := [Vector2(12, -4.8), Vector2(1.7, -19.5), Vector2(33.4, 1.9),
+	Vector2(5.55, 24.3), Vector2(-23, -3.2)]
+const WEAPON_RANGE := 2.4
+const QUAY_CACHE_POS := Vector2(6.65, -9.80)
+# The four bevels are ramps from the outer footprint to the rectangular deck.
+# This is the same profile the renderer triangulates for the walkable surface.
+const DECKS := [
+	{"room": 0, "outer": Rect2(-3.3, 4.2, 6.6, 8.15), "top": Rect2(-1.85, 7.8, 3.7, 2.45), "rise": 1.28},
+	{"room": 0, "outer": Rect2(4.05, -11.9, 5.25, 4.0), "top": Rect2(5.75, -10.52, 1.87, 1.37), "rise": 1.05},
+	{"room": 1, "outer": Rect2(-20.4, -24.4, 10.4, 3.88), "top": Rect2(-17.05, -23.3, 4.2, 1.9), "rise": 1.18},
+	{"room": 2, "outer": Rect2(25.55, -12.15, 8.15, 4.9), "top": Rect2(26.65, -10.6, 3.15, 2.45), "rise": 1.35},
+	{"room": 3, "outer": Rect2(2.2, 24.7, 5.3, 4.75), "top": Rect2(3.55, 26.65, 2.55, 2.15), "rise": 1.27},
+	{"room": 4, "outer": Rect2(-35.42, 0.02, 5.57, 2.43), "top": Rect2(-34.79, 0.57, 3.7, 1.24), "rise": .68},
+]
+const WALL_GROUPS := [
+	# Brise-lames du quai et angles rentrants.
+	[Rect2(-16, -13.5, 6, 1), Rect2(9, -13.5, 2, 1), Rect2(11, -8.5, 5, 1),
+		Rect2(-11, 12.5, 2, 1), Rect2(7, 12.5, 9, 1), Rect2(-16, 7.5, 5, 1),
+		Rect2(-11.5, 8, 1, 5), Rect2(-16.5, -13, 1, 8), Rect2(-16.5, 6, 1, 2),
+		Rect2(10.5, -13, 1, 5), Rect2(15.5, -8, 1, 2), Rect2(15.5, 7, 1, 6)],
+	# Enceinte de la centrale et recul du poste haute tension.
+	[Rect2(-10, -13.5, 7, 1), Rect2(3, -13.5, 6, 1), Rect2(-22, -20.5, 12, 1),
+		Rect2(-4, -26.5, 13, 1), Rect2(-22, -30.5, 18, 1), Rect2(-22.5, -30, 1, 4),
+		Rect2(-4.5, -30, 1, 4), Rect2(-10.5, -20, 1, 7),
+		Rect2(8.5, -26, 1, 4), Rect2(8.5, -16, 1, 3),
+		Rect2(-30, -26.5, 8, 1), Rect2(-26, -20.5, 4, 1),
+		Rect2(9, -22.5, 22, 1), Rect2(9, -16.5, 16, 1)],
+	# Aire exposée et aile nord du hangar.
+	[Rect2(31, -16.5, 5, 1), Rect2(16, -6.5, 9, 1), Rect2(27, 11.5, 9, 1),
+		Rect2(16, 6.5, 5, 1), Rect2(15.5, -6, 1, 3), Rect2(15.5, 3, 1, 4),
+		Rect2(20.5, 7, 1, 5), Rect2(24.5, -16, 1, 10), Rect2(35.5, -16, 1, 28),
+		Rect2(30.5, -22, 1, 6), Rect2(16, 11.5, 5, 1),
+		Rect2(15.5, 12, 1, 6), Rect2(26.5, 12, 1, 6), Rect2(21, 17.5, 6, 1)],
+	# Murs du terminal dont le toit s'est effondré.
+	[Rect2(-9, 12.5, 6, 1), Rect2(3, 12.5, 4, 1), Rect2(7, 17.5, 9, 1),
+		Rect2(-9, 25.5, 11, 1), Rect2(2, 29.5, 19, 1),
+		Rect2(-9.5, 13, 1, 5), Rect2(-9.5, 24, 1, 2),
+		Rect2(6.5, 13, 1, 5), Rect2(1.5, 26, 1, 4), Rect2(20.5, 18, 1, 12)],
+	# Tête de ligne et murs de soutènement du dépôt.
+	[Rect2(-36, -11.5, 6, 1), Rect2(-24, -5.5, 8, 1),
+		Rect2(-36, 11.5, 2, 1), Rect2(-28, 11.5, 1, 1),
+		Rect2(-27, 5.5, 11, 1), Rect2(-36.5, -11, 1, 23), Rect2(-24.5, -11, 1, 6),
+		Rect2(-16.5, -5, 1, 2), Rect2(-16.5, 3, 1, 3), Rect2(-27.5, 6, 1, 6),
+		Rect2(-30.5, -26, 1, 15), Rect2(-24.5, -20, 1, 9),
+		Rect2(-34.5, 12, 1, 12), Rect2(-28.5, 12, 1, 6),
+		Rect2(-28, 17.5, 19, 1), Rect2(-34, 23.5, 25, 1)]
+]
+const WALLS := WALL_GROUPS[0] + WALL_GROUPS[1] + WALL_GROUPS[2] + WALL_GROUPS[3] + WALL_GROUPS[4]
+const DOORS := [
+	{"id": 1, "name": "Centrale", "rect": Rect2(-3, -13.5, 6, 1), "entry": Vector2.UP,
+		"perk": "Cadence +15 %", "price": 1125},
+	{"id": 2, "name": "Hangar gelé", "rect": Rect2(15.5, -3, 1, 6), "entry": Vector2.RIGHT,
+		"perk": "Temps de recharge −25 %", "price": 750},
+	{"id": 3, "name": "Terminal déserté", "rect": Rect2(-3, 12.5, 6, 1), "entry": Vector2.DOWN,
+		"perk": "Prime de manche ×2", "price": 1500},
+	{"id": 4, "name": "Dépôt ferroviaire", "rect": Rect2(-16.5, -3, 1, 6), "entry": Vector2.LEFT,
+		"perk": "Dégâts +15 %", "price": 900}
+]
+# The secondary shutters release when both sectors have been bought.
+const LINKS := [
+	{"rooms": [4, 1], "rect": Rect2(-26.5, -26, 1, 6)},
+	{"rooms": [1, 2], "rect": Rect2(16.5, -22, 1, 6)},
+	{"rooms": [2, 3], "rect": Rect2(16, 14.5, 11, 1)},
+	{"rooms": [3, 4], "rect": Rect2(-19.5, 18, 1, 6)},
+]
+const PROPS := [
+	# Quai de chargement, voies de tir croisées entre les portes.
+	{"kind": "cargo", "rect": Rect2(-11.5, -7, 6.2, 2.5)},
+	{"kind": "crate", "rect": Rect2(-6.9, -8.6, 1.6, 1.6)},
+	{"kind": "barrel", "rect": Rect2(8.7, -5.7, 1.6, 1.6)},
+	{"kind": "barrier", "rect": Rect2(4.5, -7.3, 4.4, 1.1)},
+	{"kind": "truck", "rect": Rect2(6.7, 3.8, 2.9, 5.5)},
+	{"kind": "crate", "rect": Rect2(9.6, 6.3, 1.5, 1.5)},
+	{"kind": "generator", "rect": Rect2(-9.4, 5.1, 3.5, 2.3)},
+	{"kind": "barrel", "rect": Rect2(-5.9, 5.1, 1.5, 1.5)},
+	# Centrale. Les transformateurs scindent les lignes de vue du poste.
+	{"kind": "transformer", "rect": Rect2(-18, -28.4, 5.7, 3.8)},
+	{"kind": "busbank", "rect": Rect2(-5.8, -23.8, 6, 1.65)},
+	{"kind": "generator", "rect": Rect2(3.35, -23.7, 3, 5.6)},
+	{"kind": "barrel", "rect": Rect2(-7.3, -17.4, 1.6, 1.6)},
+	# Chenillette et matériel gelé. Une traversée directe et un détour par l'aire nord.
+	{"kind": "snowcat", "rect": Rect2(28.7, -7.2, 3.1, 6.4)},
+	{"kind": "frozen_cargo", "rect": Rect2(22.8, 5, 6.8, 2.75)},
+	{"kind": "frozen_cargo", "rect": Rect2(29, -14.7, 6.5, 2.5)},
+	{"kind": "barrier", "rect": Rect2(19.2, -5.65, 3.4, 1.25)},
+	# Ancien contrôle des billets, guichets et cloisons.
+	{"kind": "counter", "rect": Rect2(-7.45, 19.7, 5.65, 1.45)},
+	{"kind": "partition", "rect": Rect2(3.45, 19.1, .84, 5.15)},
+	{"kind": "counter", "rect": Rect2(6.8, 22.05, 6.8, 1.45)},
+	{"kind": "benches", "rect": Rect2(11.9, 27, 5.3, 1.45)},
+	{"kind": "locker", "rect": Rect2(17.3, 18.5, 3.2, 1.55)},
+	# Wagons immobilisés sur la voie ouest et rack de pièces sur le talus.
+	{"kind": "wagon", "rect": Rect2(-33.15, -7.3, 3.15, 7)},
+	{"kind": "wagon", "rect": Rect2(-33.15, 2.5, 3.15, 5.1)},
+	{"kind": "rack", "rect": Rect2(-27.4, -9.75, 2.9, 4.3)},
+	{"kind": "crate", "rect": Rect2(-25.8, 2.7, 1.8, 1.8)}
+]
+const SPAWNS := [
+	{"room": 0, "pos": Vector2(-13.6, -10.6)}, {"room": 0, "pos": Vector2(8.15, -10.55)},
+	{"room": 0, "pos": Vector2(-13.45, 5.45)}, {"room": 0, "pos": Vector2(13.45, 10.65)},
+	{"room": 0, "pos": Vector2(-4.9, 10.65)}, {"room": 0, "pos": Vector2(4.9, -10.65)},
+	{"room": 0, "pos": Vector2(13.45, -5.55)}, {"room": 0, "pos": Vector2(-13.45, -3.8)},
+	{"room": 1, "pos": Vector2(-19.5, -27.6)}, {"room": 1, "pos": Vector2(-8.25, -27.55)},
+	{"room": 1, "pos": Vector2(1.35, -24)}, {"room": 1, "pos": Vector2(-5, -14.55)},
+	{"room": 2, "pos": Vector2(27.1, -12.9)}, {"room": 2, "pos": Vector2(33.55, 9.05)},
+	{"room": 2, "pos": Vector2(33.55, 2.55)}, {"room": 2, "pos": Vector2(22.4, -2.95)},
+	{"room": 3, "pos": Vector2(-6.65, 23.45)}, {"room": 3, "pos": Vector2(18.5, 27.1)},
+	{"room": 3, "pos": Vector2(8.75, 26.35)}, {"room": 3, "pos": Vector2(15, 20.25)},
+	{"room": 4, "pos": Vector2(-33.85, -8.95)}, {"room": 4, "pos": Vector2(-33.5, 9.6)},
+	{"room": 4, "pos": Vector2(-28.5, .45)}, {"room": 4, "pos": Vector2(-22.3, 3.75)}
+]
+
+static func obstacles(opened: Array, armory_pos: Vector2, include_armory := true) -> Array:
+	var result := WALLS.duplicate()
+	if include_armory:
+		result.append(Rect2(armory_pos+ARMORY_FOOTPRINT.position, ARMORY_FOOTPRINT.size))
+	for prop in PROPS:
+		result.append(prop.rect)
+	for door in DOORS:
+		if door.id not in opened:
+			result.append(door.rect)
+	for link in LINKS:
+		if not link_is_open(link, opened):
+			result.append(link.rect)
+	return result
+
+static func link_is_open(link: Dictionary, opened: Array) -> bool:
+	return link.rooms[0] in opened and link.rooms[1] in opened
+
+static func in_armory_range(pos: Vector2, armory_pos: Vector2, opened: Array) -> bool:
+	return (pos.distance_squared_to(armory_pos) <= ARMORY_RANGE * ARMORY_RANGE
+		and absf(ground_height(pos)-ground_height(armory_pos)) <= ARMORY_HEIGHT_TOLERANCE
+		and cast_obstacles(obstacles(opened, armory_pos, false), pos, armory_pos - pos, 1.0) >= 1.0)
+
+static func near_weapon_site(pos: Vector2, opened: Array) -> bool:
+	var sector := room_at(pos)
+	if sector != 0 and sector not in opened:
+		return false
+	var site: Vector2 = WEAPON_SITES[sector]
+	return (pos.distance_squared_to(site) <= WEAPON_RANGE * WEAPON_RANGE
+		and cast_obstacles(obstacles(opened, Vector2.ZERO, false), pos, site - pos, 1.0) >= 1.0)
+
+# Distance to the nearest solid on the ray. A segment with reach 1 tests line of sight.
+static func cast_obstacles(solids: Array, origin: Vector2, direction: Vector2, reach: float, padding := 0.0) -> float:
+	var ix := 1.0 / direction.x if direction.x != 0.0 else 1e15
+	var iy := 1.0 / direction.y if direction.y != 0.0 else 1e15
+	for wall: Rect2 in solids:
+		var low := wall.position - origin - Vector2.ONE * padding
+		var high := wall.end - origin + Vector2.ONE * padding
+		var near_x := (low.x if ix > 0 else high.x) * ix
+		var near_y := (low.y if iy > 0 else high.y) * iy
+		var entry := maxf(0.0, maxf(near_x, near_y))
+		if entry >= reach:
+			continue
+		var far_x := (high.x if ix > 0 else low.x) * ix
+		var far_y := (high.y if iy > 0 else low.y) * iy
+		if entry <= minf(far_x, far_y):
+			reach = entry
+	return reach
+
+static func room_at(pos: Vector2) -> int:
+	for i in ROOMS.size():
+		for cell: Rect2 in ROOMS[i].cells:
+			if cell.has_point(pos):
+				return i
+	return 0
+
+static func ground_height(pos: Vector2) -> float:
+	for deck in DECKS:
+		var outer: Rect2 = deck.outer
+		if not outer.has_point(pos):
+			continue
+		var inner: Rect2 = deck.top
+		var low := (pos - outer.position) / (inner.position - outer.position)
+		var high := (outer.end - pos) / (outer.end - inner.end)
+		return deck.rise * minf(1.0, minf(minf(low.x, low.y), minf(high.x, high.y)))
+	return 0.0

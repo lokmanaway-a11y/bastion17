@@ -5,7 +5,6 @@ uniform vec2 eye_uv;
 uniform vec2 meters_per_uv;
 uniform float sight_radius;
 uniform bool blackout;
-uniform vec2 wendigo_uv = vec2(-10.0);
 
 void fragment() {
 	vec2 step_uv = vec2(0.0025,0.0044);
@@ -20,7 +19,11 @@ void fragment() {
 	float range = length((UV - eye_uv)*meters_per_uv);
 	float darkness = smoothstep(sight_radius*(blackout ? .89 : .86),sight_radius,range);
 	vec3 tint = mix(vec3(.026,.066,.094),vec3(.008,.022,.04),edge);
-	float opacity = max(clamp(fog*(.87/13.)+edge*.17,0.0,.965),darkness);
-	float wendigo_edge = smoothstep(0.98, 1.55, length((UV - wendigo_uv)*meters_per_uv*vec2(0.97, 0.66)));
-	COLOR = vec4(blackout ? vec3(0.0) : tint, blackout ? opacity * mix(0.36, 1.0, wendigo_edge) : opacity);
+	float shadows = fog*(.87/13.)+edge*.17;
+	float opacity = max(clamp(shadows,0.0,.965),darkness);
+	if (blackout) {
+		tint = vec3(.005,.008,.013);
+		opacity = max(clamp(shadows,0.0,.94),darkness*.90);
+	}
+	COLOR = vec4(tint,opacity);
 }

@@ -1,6 +1,7 @@
 extends Node3D
 ## Articulated non-human silhouettes. All instances share the meshes of each rig.
 const Shape = preload("res://art/shapes.gd")
+const SURFACE := preload("res://art/surface.gdshader")
 const UP := Vector3.UP
 const BACK := Vector3.BACK
 const RIGHT := Vector3.RIGHT
@@ -22,6 +23,7 @@ var joints: Array[MeshInstance3D] = []
 var last_absorbed := 0
 var surge := 0.0
 var growth := 1.0
+var silhouette: ShaderMaterial
 
 func build(species: String):
 	kind = species
@@ -46,6 +48,16 @@ func build(species: String):
 		part.mesh = meshes[i]
 		add_child(part)
 		joints.append(part)
+	if kind == "wendigo":
+		silhouette = ShaderMaterial.new()
+		silhouette.shader = SURFACE
+		for part: MeshInstance3D in [body,skull,jaw,tail]:
+			part.material_override = silhouette
+		for part in joints:
+			part.material_override = silhouette
+
+func set_penumbra(amount: float) -> void:
+	silhouette.set_shader_parameter("silhouette_lift",amount * .37)
 
 func pose(data: Dictionary, stride: float, phase: float, t: float, dt: float):
 	var windup: float = data.get("windup",0.0)

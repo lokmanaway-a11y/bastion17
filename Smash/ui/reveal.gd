@@ -25,7 +25,44 @@ const EXPLAIN := {
 	"cosmic_weapon":"Les balles font saigner la cible",
 	"roll":"Roulade invulnérable",
 	"grenade":"Explosion sur une zone",
-	"decoy":"Leurre déverrouillé · attire 10 s"
+	"decoy":"Leurre déverrouillé · attire 10 s",
+	"extended_mag":"Capacité du chargeur +10 %",
+	"military_boots":"Vitesse de déplacement +4 %",
+	"reinforced_vest":"+10 PV maximum",
+	"stabilized_barrel":"Dispersion −12 %",
+	"hazard_pay":"Argent par élimination +5 %",
+	"individual_kit":"+15 PV au début d’une manche",
+	"armor_piercing":"10 % de chances de traverser une cible",
+	"last_round":"Dernière balle · dégâts +50 %",
+	"hardened":"Dégâts reçus −5 %",
+	"ricochet":"20 % de rebondir à 50 % des dégâts",
+	"incendiary":"15 % de brûler la cible pendant 3 s",
+	"cold_blood":"Cadence +15 % sous 35 % des PV",
+	"combat_medic":"Réanime les alliés en 7 s",
+	"cryo":"15 % de ralentir de 25 % pendant 2 s",
+	"survival_instinct":"Vitesse +20 % après un coup reçu",
+	"side_shot":"Un tir sur cinq touche aussi les côtés",
+	"predator":"Dégâts +15 % sur une cible sous 30 %",
+	"ammo_economy":"15 % de tirer sans consommer",
+	"adrenaline":"10 éliminations rapides · vitesse +12 %",
+	"proximity_detector":"Indique les menaces proches masquées",
+	"explosive_charge":"Un tir sur douze explose à l’impact",
+	"sentinel_drone":"Tir de soutien toutes les 0,8 s",
+	"second_chance":"Une réanimation automatique par partie",
+	"fan_shot":"Deux projectiles obliques par tir",
+	"magnetic_field":"Attire les bonus ordinaires à 5 m",
+	"vampirism":"+1 PV toutes les trois éliminations",
+	"electric_discharge":"Une décharge en chaîne toutes les 15 s",
+	"ghost_shooter":"Traverse un ennemi supplémentaire",
+	"reactive_armor":"Annule un coup toutes les 25 s",
+	"last_stand":"Cadence et vitesse si un allié tombe",
+	"tactical_reload":"+40 % du chargeur tous les 20 morts",
+	"gravity_pulse":"Repousse à 4 m · recharge 25 s",
+	"holographic_decoy":"Copie le soldat 4 s · recharge 35 s",
+	"spectral_phase":"Traverse les zombies 2 s · recharge 30 s",
+	"rescue_beacon":"Soigne les alliés 6 s · recharge 60 s",
+	"cosmic_overcharge":"Tirs gratuits 5 s · recharge 45 s",
+	"temporal_wave":"Ralentit de 50 % · recharge 40 s"
 }
 var scene := SubViewport.new()
 var chest := Chest.new()
@@ -223,9 +260,10 @@ func _draw() -> void:
 		txt(0,88,title.to_upper(),bold,22,WHITE,.5,245)
 		var explanation: String = EXPLAIN.get(current.reward,"")
 		match current.reward:
-			"roll": explanation = controls.prompt("roll")+" · "+explanation
 			"bowie": explanation = controls.prompt("knife")+" · "+explanation
 			"grenade": explanation = controls.prompt("grenade")+" · "+explanation
 			"decoy": explanation = controls.prompt("decoy")+" · "+explanation
+	if Loot.REWARDS.get(current.reward,{}).get("active",false):
+		explanation = controls.prompt("roll")+" · "+explanation
 		txt(0,110,explanation,body,15,shade,.5,244)
 	draw_set_transform(Vector2.ZERO)

@@ -15,7 +15,7 @@ const EXPEDITION_CHESTS := {
 const DAMAGE_PER_LEVEL := 0.15
 const DAMAGE_MAX_LEVEL := 6
 const RELOAD_PER_LEVEL := 0.08
-const RELOAD_MAX_LEVEL := 6
+const RELOAD_MAX_LEVEL := 3
 const SHOT_MAX_LEVEL := 10
 const ROLL_COOLDOWN := 4.5
 const ROLL_DURATION := 0.38
@@ -37,7 +37,7 @@ const REWARDS := {
 	"supplies": {"name": "Soin de terrain", "heal": 35},
 	"shield": {"name": "Bouclier", "shield": 8.0},
 	"grenade": {"name": "Grenade explosive", "stock": "grenades", "max_stock": MAX_GRENADES},
-	"reload_up": {"name": "Recharge rapide", "level": "reload_level", "max_level": RELOAD_MAX_LEVEL},
+	"reload_up": {"name": "Doigts agiles", "level": "reload_level", "max_level": RELOAD_MAX_LEVEL, "perk": RELOAD_MAX_LEVEL},
 	"decoy": {"name": "Gros Bébé", "unlock": "decoy_unlocked", "stock": "decoys", "max_stock": MAX_DECOYS},
 	"rear_shot": {"name": "Tir arrière", "level": "rear_level", "max_level": SHOT_MAX_LEVEL},
 	"heavy_damage": {"name": "Munitions surchargées", "damage": 2},
@@ -47,13 +47,55 @@ const REWARDS := {
 	"gold_weapon": {"name": "Arme en or", "unlock": "gold"},
 	"bowie": {"name": "Couteau Bowie", "unlock": "bowie"},
 	"cosmic_weapon": {"name": "Saignement cosmique", "unlock": "cosmic"},
-	"roll": {"name": "Roulade", "unlock": "roll_unlocked"}
+	"roll": {"name": "Roulade", "unlock": "roll_unlocked", "active": true},
+	"extended_mag": {"name": "Chargeur étendu", "perk": 3},
+	"military_boots": {"name": "Bottes militaires", "perk": 3},
+	"reinforced_vest": {"name": "Gilet renforcé", "perk": 3},
+	"stabilized_barrel": {"name": "Canon stabilisé", "perk": 3},
+	"hazard_pay": {"name": "Prime de risque", "perk": 3},
+	"individual_kit": {"name": "Trousse individuelle", "perk": 3},
+	"armor_piercing": {"name": "Munitions perforantes", "perk": 3},
+	"last_round": {"name": "Dernière balle", "perk": 3},
+	"hardened": {"name": "Endurci", "perk": 3},
+	"ricochet": {"name": "Ricochet", "perk": 1},
+	"incendiary": {"name": "Munitions incendiaires", "perk": 1},
+	"cold_blood": {"name": "Sang-froid", "perk": 1},
+	"combat_medic": {"name": "Médecin de combat", "perk": 1},
+	"cryo": {"name": "Balles cryogéniques", "perk": 1},
+	"survival_instinct": {"name": "Instinct de survie", "perk": 1},
+	"side_shot": {"name": "Tir latéral", "perk": 1},
+	"predator": {"name": "Prédateur", "perk": 1},
+	"ammo_economy": {"name": "Économie de guerre", "perk": 1},
+	"adrenaline": {"name": "Adrénaline", "perk": 1},
+	"proximity_detector": {"name": "Détecteur de proximité", "perk": 1},
+	"explosive_charge": {"name": "Charge explosive", "perk": 1},
+	"sentinel_drone": {"name": "Drone sentinelle", "perk": 1},
+	"second_chance": {"name": "Seconde chance", "perk": 1},
+	"fan_shot": {"name": "Tir en éventail", "perk": 1},
+	"magnetic_field": {"name": "Champ magnétique", "perk": 1},
+	"vampirism": {"name": "Vampirisme", "perk": 1},
+	"electric_discharge": {"name": "Décharge électrique", "perk": 1},
+	"ghost_shooter": {"name": "Tireur fantôme", "perk": 1},
+	"reactive_armor": {"name": "Armure réactive", "perk": 1},
+	"last_stand": {"name": "Dernier rempart", "perk": 1},
+	"tactical_reload": {"name": "Rechargement tactique", "perk": 1},
+	"gravity_pulse": {"name": "Impulsion gravitationnelle", "perk": 1, "active": true},
+	"holographic_decoy": {"name": "Leurre holographique", "perk": 1, "active": true},
+	"spectral_phase": {"name": "Phase spectrale", "perk": 1, "active": true},
+	"rescue_beacon": {"name": "Balise de secours", "perk": 1, "active": true},
+	"cosmic_overcharge": {"name": "Surcharge cosmique", "perk": 1, "active": true},
+	"temporal_wave": {"name": "Onde temporelle", "perk": 1, "active": true}
 }
 const REWARD_POOLS := {
-	"common": ["damage", "supplies", "shield", "grenade", "reload_up"],
-	"epic": ["rear_shot", "heavy_damage"],
-	"legendary": ["fast_revive", "minimap", "gold_weapon", "double_shot", "bowie"],
-	"cosmic": ["cosmic_weapon", "roll", "decoy"]
+	"common": ["damage", "supplies", "shield", "grenade", "reload_up", "extended_mag", "military_boots",
+		"reinforced_vest", "stabilized_barrel", "hazard_pay", "individual_kit", "armor_piercing", "last_round", "hardened"],
+	"epic": ["rear_shot", "heavy_damage", "ricochet", "incendiary", "cold_blood", "combat_medic", "cryo",
+		"survival_instinct", "side_shot", "predator", "ammo_economy", "adrenaline", "proximity_detector", "explosive_charge"],
+	"legendary": ["fast_revive", "minimap", "gold_weapon", "double_shot", "bowie", "sentinel_drone",
+		"second_chance", "fan_shot", "magnetic_field", "vampirism", "electric_discharge", "ghost_shooter",
+		"reactive_armor", "last_stand", "tactical_reload"],
+	"cosmic": ["cosmic_weapon", "roll", "decoy", "gravity_pulse", "holographic_decoy", "spectral_phase",
+		"rescue_beacon", "cosmic_overcharge", "temporal_wave"]
 }
 
 # Same order as Catalog.CLASSES. Relative modifiers preserve the role of each weapon.
@@ -95,6 +137,8 @@ static func reward_is_available(reward: String, players: Array) -> bool:
 		if not unlock.is_empty() and player.get(unlock, false):
 			return false
 		if item.has("level") and player.get(item.level, 0) >= item.max_level:
+			return false
+		if item.has("perk") and player.get("perks", {}).get(reward, 0) >= item.perk:
 			return false
 		if reward == "gold_weapon" and player.get("weapon_stage", 0) != Catalog.FINAL_WEAPON_STAGE:
 			return false

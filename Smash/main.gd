@@ -25,6 +25,7 @@ var _intro: Control
 var _pressed := false
 var _held := false
 var _roll := false
+var _cycle_perk := false
 var _grenade := false
 var _decoy := false
 var _knife := false
@@ -154,6 +155,7 @@ func _reset_controls() -> void:
 	_pressed = false
 	_held = false
 	_roll = false
+	_cycle_perk = false
 	_pad_pressed = false
 	_interact = false
 	_reload = false
@@ -227,6 +229,7 @@ func _input(event: InputEvent) -> void:
 		KEY_E: _interact = true
 		KEY_R: _reload = true
 		KEY_SHIFT: _roll = true
+		KEY_C: _cycle_perk = true
 		KEY_G: _grenade = true
 		KEY_H: _decoy = true
 		KEY_V: _knife = true
@@ -335,7 +338,8 @@ func _physics_process(dt: float) -> void:
 		_pressed = false
 	var fire: bool = not _paused and state.players[net.local_id].hp > 0 and (_pressed or _held or _pad_pressed or controls.fire())
 	if net.host:
-		net.inputs[1] = {"move":move, "aim":aim, "action":action or _interact, "upgrade":upgrade, "reload":_reload, "fire":fire, "roll":_roll,"grenade":_grenade,"decoy":_decoy,"knife":_knife}
+		net.inputs[1] = {"move":move, "aim":aim, "action":action or _interact, "upgrade":upgrade, "reload":_reload, "fire":fire,
+			"roll":_roll,"cycle_perk":_cycle_perk,"grenade":_grenade,"decoy":_decoy,"knife":_knife}
 		net.prepare_inputs()
 		sim.step(dt,net.inputs)
 		_awaiting_frame.append_array(sim.events)
@@ -348,12 +352,13 @@ func _physics_process(dt: float) -> void:
 		if state.phase == "over":
 			_game_over()
 	else:
-		if _tick % 2 == 0 or upgrade >= 0 or _reload or _interact or _roll or _grenade or _decoy or _knife or fire != _sent_fire:
-			net.send_input(move,aim,action,upgrade,_reload,_interact,fire,_roll,_grenade,_decoy,_knife)
+		if _tick % 2 == 0 or upgrade >= 0 or _reload or _interact or _roll or _cycle_perk or _grenade or _decoy or _knife or fire != _sent_fire:
+			net.send_input(move,aim,action,upgrade,_reload,_interact,fire,_roll,_grenade,_decoy,_knife,_cycle_perk)
 			_sent_fire = fire
 	_pressed = false
 	_pad_pressed = false
 	_roll = false
+	_cycle_perk = false
 	_interact = false
 	_reload = false
 	_grenade = false

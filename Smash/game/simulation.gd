@@ -4,6 +4,9 @@ extends RefCounted
 const Arena = preload("res://game/arena.gd")
 const Catalog = preload("res://game/catalog.gd")
 const Loot = preload("res://game/loot.gd")
+const Perks = preload("res://game/perks.gd")
+const Cosmiques = preload("res://game/cosmiques.gd")
+const Sight = preload("res://art/sight.gd")
 const CELL := 0.5
 const PLAYER_RADIUS := 0.37
 const MOB_RADIUS := 0.36
@@ -74,7 +77,7 @@ var _until_drop := 0
 
 func start(roster: Dictionary) -> void:
 	state = {
-		"players": {}, "enemies": {}, "drops": {}, "throwables": {}, "opened": [],
+		"players": {}, "enemies": {}, "drops": {}, "throwables": {}, "beacons": {}, "opened": [],
 		"wave": 0, "dogs": false, "boss": false, "boss_kind": "", "elite": false, "left": 0,
 		"wendigo_active": false,
 		"armory_pos": Arena.ARMORY_SITES.pick_random(),
@@ -100,7 +103,8 @@ func start(roster: Dictionary) -> void:
 			"pos": spawn, "aim": Vector2.UP, "life": "alive",
 			"hp": spec.hp, "cash": 0, "kills": 0, "mag": 0, "weapon_stage": 0,
 			"reload": 0.0, "hurt": 0.0, "revive": 0.0, "reviver": 0,
-			"reviving": 0, "bleedout": 0.0, "grabbed_by": 0, "velocity": Vector2.ZERO
+			"reviving": 0, "bleedout": 0.0, "grabbed_by": 0, "velocity": Vector2.ZERO,
+			"second_chance_used": false
 		}
 		_reset_progression(state.players[id])
 		var p: Dictionary = state.players[id]
@@ -108,7 +112,7 @@ func start(roster: Dictionary) -> void:
 		p.mag = p.mag_size
 		_soldiers[id] = {
 			"cooldown": 0.0, "used": false, "notice": 0.0, "spawn": spawn,
-			"roll_used": false, "grenade_used": false, "decoy_used": false, "knife_used": false,
+			"roll_used": false, "cycle_used": false, "grenade_used": false, "decoy_used": false, "knife_used": false,
 			"knife_cooldown": 0.0, "regen": 0.0
 		}
 	_rebuild_geometry()
@@ -121,8 +125,9 @@ func remove_player(id: int) -> void:
 		return
 	_release_player(id)
 	state.players.erase(id)
+	state.beacons.erase(id)
 	_soldiers.erase(id)
-	if _living().is_empty():
+	if _living().is_empty() and not _second_chance_pending():
 		state.phase = "over"
 
 func _living() -> Array:
@@ -137,21 +142,28 @@ func step(dt: float, inputs: Dictionary) -> void:
 		return
 	state.time += dt
 	state.freeze = maxf(0.0, state.freeze - dt)
+	Cosmiques.step_world(self, dt)
 	for id in state.players:
 		_step_player(id, inputs.get(id, {}), dt)
 	_revive_nearby(inputs, dt)
 	_interact(inputs)
 	_step_throwables(dt)
 	_step_drops(dt)
+	_step_sentinel_drones()
+	_update_proximity()
 	var alive := _living()
 	if alive.is_empty():
-		state.phase = "over"
+		if not _second_chance_pending():
+			state.phase = "over"
 		return
 	if state.phase == "break":
 		state.timer = maxf(0.0, state.timer - dt)
 		if state.timer > 0:
 			return
 		state.phase = "fight"
+		for p: Dictionary in alive:
+			if Perks.level(p, "individual_kit") > 0:
+				p.hp = mini(p.max_hp, p.hp + 15 * Perks.level(p, "individual_kit"))
 		if state.boss_kind == "wendigo" and alive.size() > 1:
 			_separate_players(alive)
 	_spawn_timer -= dt
@@ -161,7 +173,8 @@ func step(dt: float, inputs: Dictionary) -> void:
 	_step_enemies(alive, dt)
 	state.left = state.enemies.size() + _pending.size()
 	if _living().is_empty():
-		state.phase = "over"
+		if not _second_chance_pending():
+			state.phase = "over"
 	elif state.left == 0:
 		_prepare_wave()
 
@@ -237,6 +250,8 @@ func _reset_progression(p: Dictionary) -> void:
 	p.up.fill(0)
 	p.damage_up = 0
 	p.reload_level = 0
+	Perks.reset(p)
+	Cosmiques.reset(p)
 	p.shield = 0.0
 	p.fury = 0.0
 	p.cash_buff = 0.0
@@ -276,21 +291,26 @@ func _step_player(id: int, controls: Dictionary, dt: float) -> void:
 		soldier.used = false
 	var roll_pressed: bool = controls.get("roll", false) and not soldier.roll_used
 	soldier.roll_used = controls.get("roll", false)
+	var cycle_pressed: bool = controls.get("cycle_perk", false) and not soldier.cycle_used
+	soldier.cycle_used = controls.get("cycle_perk", false)
 	var grenade_pressed: bool = controls.get("grenade", false) and not soldier.grenade_used
 	var decoy_pressed: bool = controls.get("decoy", false) and not soldier.decoy_used
 	var knife_pressed: bool = controls.get("knife", false) and not soldier.knife_used
 	soldier.grenade_used = controls.get("grenade", false)
 	soldier.decoy_used = controls.get("decoy", false)
 	soldier.knife_used = controls.get("knife", false)
+	p.roll_cooldown = maxf(0.0, p.roll_cooldown - dt)
+	Cosmiques.step_player(p, dt)
 	if p.hp == 0:
 		return
 	_regenerate(p, soldier, dt)
 	soldier.notice = maxf(0.0, soldier.notice - dt)
 	soldier.cooldown = soldier.cooldown - dt if soldier.cooldown > 0 else 0.0
 	soldier.knife_cooldown = maxf(0.0, soldier.knife_cooldown - dt)
-	p.roll_cooldown = maxf(0.0, p.roll_cooldown - dt)
 	if p.grabbed_by != 0:
 		return
+	if cycle_pressed:
+		Cosmiques.cycle(p)
 	var last_pos: Vector2 = p.pos
 	var move: Vector2 = controls.get("move", Vector2.ZERO)
 	move = move.limit_length() if move.is_finite() else Vector2.ZERO
@@ -298,11 +318,15 @@ func _step_player(id: int, controls: Dictionary, dt: float) -> void:
 	var has_aim := aim.is_finite() and not aim.is_zero_approx()
 	if has_aim:
 		p.aim = aim.normalized()
-	if roll_pressed and p.roll_unlocked and p.roll_cooldown <= 0.0:
-		p.roll_dir = p.aim if move.is_zero_approx() else move.normalized()
-		p.roll_cooldown = Loot.ROLL_COOLDOWN
-		p.roll_time = Loot.ROLL_DURATION
-		events.append({"type": "roll", "id": id, "pos": p.pos, "direction": p.roll_dir})
+	if roll_pressed:
+		if p.active_perk == "roll" and p.roll_unlocked and p.roll_cooldown <= 0.0:
+			p.roll_dir = p.aim if move.is_zero_approx() else move.normalized()
+			p.roll_cooldown = Loot.ROLL_COOLDOWN
+			p.active_cd = p.roll_cooldown
+			p.roll_time = Loot.ROLL_DURATION
+			events.append({"type": "roll", "id": id, "pos": p.pos, "direction": p.roll_dir})
+		elif not p.active_perk.is_empty():
+			Cosmiques.activate(self, id)
 	var rolling: bool = p.roll_time > 0.0
 	if rolling:
 		var roll_step := minf(dt, p.roll_time)
@@ -310,6 +334,7 @@ func _step_player(id: int, controls: Dictionary, dt: float) -> void:
 		p.roll_time = maxf(0.0, p.roll_time - dt)
 	elif not move.is_zero_approx():
 		var speed: float = spec.speed * Catalog.BASE_SPEED_FACTOR * (1.0 + Catalog.SPEED_PER_LEVEL * p.up[0] + Catalog.LEGS_SPEED_PER_LEVEL * p.up[Catalog.ARMORY_LEGS])
+		speed *= Perks.speed_factor(p, state.time)
 		if p.fury > 0.0:
 			speed *= FURY_SPEED_FACTOR
 		p.pos = _slide(p.pos, move * speed * dt, PLAYER_RADIUS)
@@ -324,7 +349,7 @@ func _step_player(id: int, controls: Dictionary, dt: float) -> void:
 		if decoy_pressed and p.decoy_unlocked and p.decoys > 0:
 			p.decoys -= 1
 			_throw(id, p, "decoy")
-		if state.phase == "fight" and knife_pressed and soldier.knife_cooldown <= 0.0:
+		if state.phase == "fight" and not Cosmiques.phase(p) and knife_pressed and soldier.knife_cooldown <= 0.0:
 			_knife(id, p)
 			soldier.knife_cooldown = KNIFE_COOLDOWN
 	if p.fury > 0:
@@ -334,26 +359,33 @@ func _step_player(id: int, controls: Dictionary, dt: float) -> void:
 		p.reload = maxf(0.0, p.reload - dt)
 		if p.reload <= 0:
 			p.mag = p.mag_size
-	if p.fury <= 0.0 and controls.get("reload", false) and p.mag < p.mag_size and p.reload == 0:
+	var overcharged := Cosmiques.overcharge(p)
+	if overcharged:
+		p.reload = 0.0
+	elif p.fury <= 0.0 and p.mag < p.mag_size and p.reload == 0 and (controls.get("reload", false) or p.mag == 0):
 		p.reload = p.reload_time
 	if not has_aim or not controls.get("fire", false):
 		soldier.cooldown = maxf(0.0, soldier.cooldown)
 		return
-	if state.phase != "fight" or rolling or p.reload > 0 or p.mag <= 0 or soldier.cooldown > 0:
+	if state.phase != "fight" or rolling or Cosmiques.phase(p) or p.reload > 0 or (p.mag <= 0 and not overcharged) or soldier.cooldown > 0:
 		return
 	var weapon_spec := Catalog.weapon_spec(p.cls, p.weapon_stage)
-	_fire(id, p, weapon_spec)
 	var weapon := _gold_modifiers(p)
 	var rpm: float = weapon_spec.rpm * weapon.get("rpm", 1.0) * (1.0 + Catalog.RATE_PER_LEVEL * p.up[1])
+	rpm *= Perks.rate_factor(p, state.time)
+	if overcharged:
+		rpm *= 1.30
 	if p.fury > 0:
 		rpm *= 1.6
 	if state.opened.has(1):
 		rpm *= 1.15
 	soldier.cooldown += 60.0 / rpm
-	if p.fury <= 0.0:
+	var last_bullet: bool = p.mag == 1
+	if not overcharged and p.fury <= 0.0 and (Perks.level(p, "ammo_economy") == 0 or _rng.randf() >= 0.15):
 		p.mag -= 1
 		if p.mag == 0:
 			p.reload = p.reload_time
+	_fire(id, p, weapon_spec, last_bullet)
 
 func _regenerate(p: Dictionary, soldier: Dictionary, dt: float) -> void:
 	var remaining_delay: float = p.regen_delay
@@ -376,15 +408,16 @@ func _sync_weapon(p: Dictionary) -> void:
 	var spec := Catalog.weapon_spec(p.cls, p.weapon_stage)
 	var weapon := _gold_modifiers(p)
 	p.weapon_name = spec.weapon
-	p.mag_size = spec.mag + weapon.get("mag", 0)
+	p.mag_size = roundi((spec.mag + weapon.get("mag", 0)) * (1.0 + 0.10 * Perks.level(p, "extended_mag")))
 	p.reload_time = spec.reload * Catalog.RELOAD_FACTOR * weapon.get("reload", 1.0)
 	p.reload_time *= (1.0 - Loot.RELOAD_PER_LEVEL * p.reload_level) * (0.75 if state.opened.has(2) else 1.0)
 
 func _sync_equipment(p: Dictionary) -> void:
 	var spec: Dictionary = Catalog.CLASSES[p.cls]
-	p.max_hp = spec.hp + Catalog.TORSO_HP_PER_LEVEL * p.up[Catalog.ARMORY_TORSO]
+	p.max_hp = spec.hp + Catalog.TORSO_HP_PER_LEVEL * p.up[Catalog.ARMORY_TORSO] + 10 * Perks.level(p, "reinforced_vest")
 	p.vision = Catalog.BASE_VISION * pow(1.0 + Catalog.HELMET_VISION_PER_LEVEL, p.up[Catalog.ARMORY_HELMET])
-	p.resistance = Catalog.TORSO_RESISTANCE_PER_LEVEL * p.up[Catalog.ARMORY_TORSO]
+	p.resistance = (Catalog.TORSO_RESISTANCE_PER_LEVEL * p.up[Catalog.ARMORY_TORSO]
+		+ 0.05 * Perks.level(p, "hardened"))
 
 func _interact(inputs: Dictionary) -> void:
 	for id in state.players:
@@ -470,9 +503,10 @@ func _notice(id: int, message: String) -> void:
 		_soldiers[id].notice = 0.7
 		events.append({"type": "notice", "id": id, "text": message})
 
-func _fire(id: int, p: Dictionary, spec: Dictionary) -> void:
+func _fire(id: int, p: Dictionary, spec: Dictionary, last_bullet := false) -> void:
 	var ends := []
 	var radial_ends := []
+	var perk_ends := []
 	var hits := {}
 	var arm_hits := {}
 	var weapon := _gold_modifiers(p)
@@ -480,9 +514,10 @@ func _fire(id: int, p: Dictionary, spec: Dictionary) -> void:
 	if state.opened.has(4):
 		multiplier *= 1.15
 	var damage := roundi(spec.damage * multiplier)
+	var shot_damage := roundi(damage * (1.0 + 0.50 * Perks.level(p, "last_round"))) if last_bullet else damage
 	var pierce: int = spec.pierce + p.up[2] + weapon.get("pierce", 0)
 	var pellets: int = spec.pellets + weapon.get("pellets", 0)
-	var spread: float = spec.spread * weapon.get("spread", 1.0)
+	var spread: float = spec.spread * weapon.get("spread", 1.0) * (1.0 - 0.12 * Perks.level(p, "stabilized_barrel"))
 	var reach: float = spec.reach * weapon.get("reach", 1.0)
 	var forward_requested := 1 + maxi(p.double_level, int(p.double_shot))
 	var rear_requested := maxi(p.rear_level, int(p.rear_shot)) * forward_requested
@@ -501,7 +536,7 @@ func _fire(id: int, p: Dictionary, spec: Dictionary) -> void:
 			continue
 		var step := minf(0.054, 0.56 / maxi(1, count - 1))
 		var side_multiplier := REAR_DAMAGE_FACTOR if side == 1 else 1.0
-		var damage_per_ray := damage * requested[side] * side_multiplier / count
+		var damage_per_ray := shot_damage * requested[side] * side_multiplier / count
 		var allocated_damage := 0
 		for volley in count:
 			var direction := aims[side].rotated((volley - (count - 1) * 0.5) * step)
@@ -512,7 +547,11 @@ func _fire(id: int, p: Dictionary, spec: Dictionary) -> void:
 				allocated_damage = cumulative_damage
 				# Sample one ray per sector so shotgun pellets fill the cone.
 				var angle := spread * (2.0 * (pellet + _rng.randf()) / pellets - 1.0)
-				ends.append(_shot_ray(p.pos, direction.rotated(angle), reach, pierce, ray_damage, hits, arm_hits, id))
+				ends.append(_shot_ray(p.pos, direction.rotated(angle), reach, pierce, ray_damage, hits, arm_hits, id, p))
+	var main_hits := hits.duplicate()
+	var bonus_hits := {}
+	var impact: Vector2 = ends[0]
+	_shot_perks(id, p, impact, reach, damage, shot_damage, main_hits, bonus_hits, arm_hits, perk_ends)
 	if p.fury > 0.0:
 		for i in range(1, 8):
 			var direction: Vector2 = p.aim.rotated(i * TAU / 8.0)
@@ -520,7 +559,7 @@ func _fire(id: int, p: Dictionary, spec: Dictionary) -> void:
 	events.append({
 		"type": "shot", "id": id, "pos": p.pos, "ends": ends, "gold": p.gold,
 		"weapon_stage": p.weapon_stage,
-		"cosmic": p.cosmic, "fury": p.fury > 0.0, "radial_ends": radial_ends
+		"cosmic": p.cosmic, "fury": p.fury > 0.0, "radial_ends": radial_ends, "perk_ends": perk_ends
 	})
 	for eid: int in arm_hits:
 		_damage_arm(id, eid, arm_hits[eid])
@@ -533,6 +572,101 @@ func _fire(id: int, p: Dictionary, spec: Dictionary) -> void:
 			brain.bleed_damage = maxi(4, roundi(hits[eid] * 0.12))
 			brain.bleed_owner = id
 		_damage_enemy(id, eid, hits[eid])
+	for eid: int in bonus_hits:
+		if state.enemies.has(eid):
+			_damage_enemy(id, eid, bonus_hits[eid])
+
+func _shot_perks(id: int, p: Dictionary, impact: Vector2, reach: float, weapon_damage: int, shot_damage: int, main_hits: Dictionary, bonus_hits: Dictionary, arm_hits: Dictionary, ends: Array) -> void:
+	var progress: Dictionary = p.perk_state
+	var nearest_hit: int = main_hits.keys().front() if not main_hits.is_empty() else 0
+	if Perks.level(p, "side_shot") > 0:
+		progress.side_shots = (progress.get("side_shots", 0) + 1) % 5
+		if progress.side_shots == 0:
+			for angle: float in [-PI / 2.0, PI / 2.0]:
+				ends.append(_shot_ray(p.pos, p.aim.rotated(angle), reach, 0, roundi(shot_damage * 0.50), bonus_hits, arm_hits, id))
+	if Perks.level(p, "fan_shot") > 0:
+		for angle: float in [-20.0, 20.0]:
+			ends.append(_shot_ray(p.pos, p.aim.rotated(deg_to_rad(angle)), reach, 0, roundi(shot_damage * 0.30), bonus_hits, arm_hits, id))
+	if Perks.level(p, "explosive_charge") > 0:
+		progress.explosive_shots = (progress.get("explosive_shots", 0) + 1) % 12
+		if progress.explosive_shots == 0:
+			events.append({"type": "explosive_charge", "id": id, "pos": impact, "radius": Perks.EXPLOSION_RADIUS})
+			# Directly struck enemies count even if the ray stops at their body surface.
+			for eid: int in _nearby_enemies(impact, Perks.EXPLOSION_RADIUS):
+				bonus_hits[eid] = bonus_hits.get(eid, 0) + roundi(weapon_damage * 0.40)
+	if nearest_hit != 0 and Perks.level(p, "ricochet") > 0 and _rng.randf() < 0.20:
+		var origin: Vector2 = state.enemies[nearest_hit].pos
+		for eid: int in _nearby_enemies(origin, Perks.RICOCHET_RANGE):
+			if main_hits.has(eid):
+				continue
+			bonus_hits[eid] = bonus_hits.get(eid, 0) + roundi(main_hits[nearest_hit] * 0.50)
+			events.append({"type": "ricochet", "id": id, "pos": origin, "end": state.enemies[eid].pos})
+			break
+	if progress.get("electric_ready", INF) <= state.time:
+		progress.electric_ready = state.time + Perks.ELECTRIC_PERIOD
+		var origin: Vector2 = state.enemies[nearest_hit].pos if nearest_hit != 0 else impact
+		var targets: Array[Vector2] = []
+		for eid: int in _nearby_enemies(origin, Perks.ELECTRIC_RADIUS).slice(0, 4):
+			var enemy: Dictionary = state.enemies[eid]
+			if not _is_boss(enemy):
+				enemy.electric_until = state.time + 0.7
+			bonus_hits[eid] = bonus_hits.get(eid, 0) + roundi(weapon_damage * 0.50)
+			targets.append(enemy.pos)
+		if not targets.is_empty():
+			events.append({"type": "electric_discharge", "id": id, "pos": origin, "targets": targets})
+	for eid: int in main_hits:
+		var enemy: Dictionary = state.enemies[eid]
+		if Perks.level(p, "incendiary") > 0 and _rng.randf() < 0.15:
+			var brain: Dictionary = _brains[eid]
+			if enemy.get("burn_until", 0.0) <= state.time:
+				brain.burn_next = state.time + 1.0
+			enemy.burn_until = state.time + 3.0
+			brain.burn_damage = maxi(1, roundi(main_hits[eid] * 0.10))
+			brain.burn_owner = id
+		if not _is_boss(enemy) and Perks.level(p, "cryo") > 0 and _rng.randf() < 0.15:
+			enemy.cryo_until = state.time + 2.0
+
+func _nearby_enemies(origin: Vector2, reach: float) -> Array:
+	var nearby: Array = []
+	for eid: int in state.enemies:
+		if _near(origin, state.enemies[eid].pos, reach, 1.15):
+			nearby.append(eid)
+	nearby.sort_custom(func(a, b): return origin.distance_squared_to(state.enemies[a].pos) < origin.distance_squared_to(state.enemies[b].pos))
+	return nearby
+
+func _step_sentinel_drones() -> void:
+	if state.phase != "fight":
+		return
+	for id: int in state.players:
+		var p: Dictionary = state.players[id]
+		if p.hp <= 0 or Cosmiques.phase(p) or p.perk_state.get("drone_ready", INF) > state.time:
+			continue
+		var nearby := _nearby_enemies(p.pos, Perks.DRONE_RANGE)
+		if nearby.is_empty():
+			continue
+		var eid: int = nearby.front()
+		p.perk_state.drone_ready = state.time + Perks.DRONE_PERIOD
+		events.append({"type": "sentinel_shot", "id": id, "pos": p.pos, "end": state.enemies[eid].pos})
+		_damage_enemy(id, eid, Perks.DRONE_DAMAGE)
+
+func _update_proximity() -> void:
+	for p: Dictionary in state.players.values():
+		p.proximity_direction = Vector2.ZERO
+		if p.hp <= 0 or Perks.level(p, "proximity_detector") == 0:
+			continue
+		var shortest := 14.0 * 14.0
+		for enemy: Dictionary in state.enemies.values():
+			var offset: Vector2 = enemy.pos - p.pos
+			var distance := offset.length_squared()
+			if distance >= shortest or offset.is_zero_approx():
+				continue
+			var sight_range: float = Sight.BASE_RADIUS * p.vision
+			if state.wendigo_active:
+				sight_range = Sight.WENDIGO_VISIBLE_RANGE if enemy.kind == "wendigo" else Sight.WENDIGO_RADIUS
+			if distance <= sight_range * sight_range and _cast(p.pos, offset, 1.0) >= 1.0:
+				continue
+			shortest = distance
+			p.proximity_direction = Vector2.from_angle(roundf(offset.angle() / (PI / 4.0)) * (PI / 4.0))
 
 func _knife(id: int, p: Dictionary) -> void:
 	events.append({"type": "knife", "id": id, "pos": p.pos, "direction": p.aim, "bowie": p.bowie})
@@ -567,7 +701,7 @@ func _knife(id: int, p: Dictionary) -> void:
 		damage = maxi(damage, enemy.max_hp)
 	_damage_enemy(id, target_id, damage, false, KNIFE_CREDIT_BONUS)
 
-func _shot_ray(origin: Vector2, direction: Vector2, reach: float, pierce: int, damage: int, hits: Dictionary, arm_hits: Dictionary = {}, shooter := 0) -> Vector2:
+func _shot_ray(origin: Vector2, direction: Vector2, reach: float, pierce: int, damage: int, hits: Dictionary, arm_hits: Dictionary = {}, shooter := 0, shooter_perks: Dictionary = {}) -> Vector2:
 	var distance := _cast(origin, direction, reach)
 	var targets := []
 	for eid in state.enemies:
@@ -584,12 +718,38 @@ func _shot_ray(origin: Vector2, direction: Vector2, reach: float, pierce: int, d
 			if arm_distance < distance:
 				targets.append([arm_distance, eid, true])
 	targets.sort_custom(func(a, b): return a[0] < b[0])
-	for j in mini(pierce + 1, targets.size()):
+	var piercing := 0
+	var ghost := false
+	var predator := false
+	if not shooter_perks.is_empty():
+		var armor_chance := 0.10 * Perks.level(shooter_perks, "armor_piercing")
+		piercing = int(armor_chance > 0.0 and _rng.randf() < armor_chance)
+		ghost = Perks.level(shooter_perks, "ghost_shooter") > 0
+		predator = Perks.level(shooter_perks, "predator") > 0
+	var pierced := {}
+	var remaining := piercing + int(ghost)
+	for j in targets.size():
 		var eid: int = targets[j][1]
-		var damage_by_target := arm_hits if targets[j][2] else hits
-		damage_by_target[eid] = damage_by_target.get(eid, 0) + damage
-		if j == pierce:
+		var arm: bool = targets[j][2]
+		var dealt := damage
+		if j > pierce:
+			if remaining == 0:
+				break
+			if arm or pierced.has(eid):
+				continue
+			remaining -= 1
+			if ghost:
+				dealt = roundi(dealt * 0.7)
+		var enemy: Dictionary = state.enemies[eid]
+		if not arm and predator and enemy.hp < enemy.max_hp * 0.30:
+			dealt = roundi(dealt * 1.15)
+		var damage_by_target := arm_hits if arm else hits
+		damage_by_target[eid] = damage_by_target.get(eid, 0) + dealt
+		if not arm:
+			pierced[eid] = true
+		if j >= pierce and remaining == 0:
 			distance = targets[j][0]
+			break
 	return origin + direction * distance
 
 func _arm_start(e: Dictionary) -> Vector2:
@@ -645,10 +805,11 @@ func _kill(killer: int, eid: int, enemy: Dictionary, credit_bonus := 0) -> void:
 		state.wendigo_active = false
 	if state.players.has(killer):
 		state.players[killer].kills += 1
+		Perks.on_kill(state.players[killer], state.time)
 	for id in state.players:
 		var p: Dictionary = state.players[id]
 		var reward: int = KILL_REWARD[enemy.kind] + credit_bonus if id == killer else 20
-		p.cash += roundi(reward * CREDIT_FACTOR) * (2 if p.cash_buff > 0 else 1)
+		p.cash += roundi(reward * CREDIT_FACTOR * (1.0 + 0.05 * Perks.level(p, "hazard_pay"))) * (2 if p.cash_buff > 0 else 1)
 	events.append({"type": "kill", "pos": enemy.pos, "kind": enemy.kind, "id": killer})
 	_until_drop -= 1
 	if _until_drop <= 0:
@@ -696,6 +857,9 @@ func _step_drops(dt: float) -> void:
 			continue
 		var id := _first_contact(drop.pos, 1.25)
 		if id == 0:
+			_pull_bonus(drop, dt)
+			id = _first_contact(drop.pos, 1.25)
+		if id == 0:
 			continue
 		var p: Dictionary = state.players[id]
 		var duration: float = Catalog.BONUSES[drop.kind].duration
@@ -710,6 +874,19 @@ func _step_drops(dt: float) -> void:
 			_: p[drop.kind] = duration
 		events.append({"type": "pickup", "id": id, "kind": drop.kind})
 		state.drops.erase(key)
+
+func _pull_bonus(drop: Dictionary, dt: float) -> void:
+	var nearest := 25.0
+	var target: Dictionary = {}
+	for p: Dictionary in state.players.values():
+		if p.life != "alive" or p.grabbed_by != 0 or Perks.level(p, "magnetic_field") == 0:
+			continue
+		var distance: float = p.pos.distance_squared_to(drop.pos)
+		if distance <= nearest and _near(p.pos, drop.pos, 5.0, 0.65):
+			nearest = distance
+			target = p
+	if not target.is_empty():
+		drop.pos = drop.pos.move_toward(target.pos, 8.0 * dt)
 
 func _first_contact(pos: Vector2, reach: float) -> int:
 	for id: int in state.players:
@@ -791,19 +968,36 @@ func _apply_chest_reward(p: Dictionary, rarity: String, reward: String) -> Strin
 	if not Loot.reward_is_available(reward, [p]):
 		reward = "shield"
 	var item: Dictionary = Loot.REWARDS[reward]
+	if item.has("perk"):
+		Perks.acquire(p, reward, state.time)
 	var unlock: String = item.get("unlock", "")
 	if not unlock.is_empty():
 		p[unlock] = true
 	if item.has("level"):
 		p[item.level] += 1
+	if item.get("active", false) or reward == "roll":
+		Cosmiques.acquire(p, reward)
+	if rarity == "cosmic" and p.weapon_stage == Catalog.FINAL_WEAPON_STAGE:
+		p.gold = true
+		p.cosmic = true
+		_sync_weapon(p)
 	if reward in ["rear_shot", "double_shot"]:
 		p[reward] = true
-	if reward in ["gold_weapon", "reload_up"]:
+	if reward in ["gold_weapon", "reload_up", "extended_mag"]:
 		_sync_weapon(p)
 		p.mag = mini(p.mag, p.mag_size)
 		p.reload = minf(p.reload, p.reload_time)
+	elif reward == "reinforced_vest":
+		var old_max: int = p.max_hp
+		_sync_equipment(p)
+		if p.hp > 0:
+			p.hp += p.max_hp - old_max
+	elif reward == "hardened":
+		_sync_equipment(p)
 	elif reward == "fast_revive":
 		p.revive_seconds = FAST_REVIVE_SECONDS
+	elif reward == "combat_medic":
+		p.revive_seconds = minf(p.revive_seconds, 7.0)
 	elif reward == "decoy":
 		p.decoy_refill_wave = state.wave + DECOY_REFILL_INTERVAL
 	if item.has("damage"):
@@ -831,6 +1025,11 @@ func _revive_nearby(inputs: Dictionary, dt: float) -> void:
 		var p: Dictionary = state.players[id]
 		if p.life != "down":
 			continue
+		var ready: float = p.perk_state.get("second_chance_at", INF)
+		if ready <= state.time + 0.000001:
+			p.second_chance_used = true
+			_revive(id, id, 0.30)
+			continue
 		var reviver: int = p.reviver
 		if not _can_revive(reviver, p, inputs):
 			reviver = 0
@@ -850,13 +1049,17 @@ func _revive_nearby(inputs: Dictionary, dt: float) -> void:
 			if p.bleedout <= 0.00000001:
 				_die(id)
 
-func _revive(id: int, reviver: int) -> void:
+func _second_chance_pending() -> bool:
+	return state.players.values().any(func(p): return p.life == "down" and p.perk_state.has("second_chance_at"))
+
+func _revive(id: int, reviver: int, fraction := 0.5) -> void:
 	var p: Dictionary = state.players[id]
 	p.life = "alive"
 	p.revive = 0.0
 	p.reviver = 0
 	p.bleedout = 0.0
-	p.hp = floori(p.max_hp * 0.5)
+	p.hp = floori(p.max_hp * fraction)
+	p.perk_state.erase("second_chance_at")
 	p.regen_delay = 0.0
 	p.shield = 2.0
 	events.append({"type": "revive", "id": id, "by": reviver, "pos": p.pos})
@@ -864,6 +1067,7 @@ func _revive(id: int, reviver: int) -> void:
 func _die(id: int) -> void:
 	var p: Dictionary = state.players[id]
 	_release_player(id)
+	state.beacons.erase(id)
 	p.life = "dead"
 	p.bleedout = 0.0
 	p.revive = 0.0
@@ -1030,6 +1234,8 @@ func _spawn(kind: String, alive: Array) -> void:
 func _step_enemies(alive: Array, dt: float) -> void:
 	for eid: int in state.enemies.keys():
 		_step_bleeding(eid, dt)
+		if state.enemies.has(eid):
+			_step_burn(eid)
 	for eid: int in state.enemies.keys():
 		if state.enemies.has(eid) and state.enemies[eid].kind == "symbiote":
 			_feed_symbiote(eid, alive, dt)
@@ -1041,7 +1247,7 @@ func _step_enemies(alive: Array, dt: float) -> void:
 		var e: Dictionary = state.enemies[ids[i]]
 		e.hurt = maxf(0.0, e.hurt - dt)
 		e.melee_time = maxf(0.0, e.melee_time - dt)
-		if state.freeze > 0 and e.kind not in LARGE_ENEMIES and e.kind != "elite":
+		if not _is_boss(e) and (state.freeze > 0.0 or e.get("electric_until", 0.0) > state.time):
 			continue
 		var ai: Dictionary = _brains[ids[i]]
 		if e.variant == "wrapped":
@@ -1067,8 +1273,8 @@ func _step_enemies(alive: Array, dt: float) -> void:
 			aggro_target = state.enemies.get(ai.aggro_boss, {}).get("capture_target", 0)
 			if aggro_target == 0:
 				ai.aggro_boss = 0
-		if aggro_target == 0 and e.kind in ["zombie", "runner"] and not decoys.is_empty():
-			var lure := _nearest_decoy(e.pos, decoys)
+		if aggro_target == 0 and Cosmiques.is_zombie(e) and not decoys.is_empty():
+			var lure := _nearest_decoy(e.pos, decoys, e.kind == "dog")
 			if not lure.is_empty():
 				_chase_point(e, ai, lure.pos, pushes[i], dt, _grid, 1.0)
 				continue
@@ -1097,6 +1303,25 @@ func _step_enemies(alive: Array, dt: float) -> void:
 			continue
 		_hunt(e, ai, target, alive, nearest, pushes[i], dt)
 
+func _is_boss(e: Dictionary) -> bool:
+	return e.kind in LARGE_ENEMIES or e.kind == "elite"
+
+func _enemy_slow(e: Dictionary) -> float:
+	return minf(Perks.slow_factor(e, state.time), Cosmiques.slow_factor(e, state.time))
+
+func _step_burn(eid: int) -> void:
+	var e: Dictionary = state.enemies[eid]
+	var brain: Dictionary = _brains[eid]
+	if not brain.has("burn_next"):
+		return
+	var until := minf(state.time, e.burn_until)
+	if brain.burn_next <= until + 0.000001:
+		var ticks := 1 + floori(until + 0.000001 - brain.burn_next)
+		brain.burn_next += ticks
+		_damage_enemy(brain.burn_owner, eid, brain.burn_damage * ticks, true)
+	if e.burn_until <= state.time:
+		brain.erase("burn_next")
+
 func _step_bleeding(eid: int, dt: float) -> void:
 	var ai: Dictionary = _brains[eid]
 	if ai.bleed_time <= 0.0:
@@ -1109,10 +1334,12 @@ func _step_bleeding(eid: int, dt: float) -> void:
 		ai.bleed_elapsed -= ticks * Loot.BLEED_INTERVAL
 		_damage_enemy(ai.bleed_owner, eid, ai.bleed_damage * ticks, true)
 
-func _nearest_decoy(pos: Vector2, decoys: Array) -> Dictionary:
+func _nearest_decoy(pos: Vector2, decoys: Array, cosmic_only := false) -> Dictionary:
 	var best := DECOY_RANGE * DECOY_RANGE
 	var result := {}
 	for item: Dictionary in decoys:
+		if cosmic_only and not item.get("cosmic", false):
+			continue
 		var distance := pos.distance_squared_to(item.pos)
 		if distance < best:
 			best = distance
@@ -1133,7 +1360,7 @@ func _chase_point(e: Dictionary, ai: Dictionary, destination: Vector2, push: Vec
 		ai.route = 0.0
 	if not direction.is_zero_approx():
 		e.aim = direction
-	e.pos = _slide(e.pos, movement.limit_length(ai.speed) * dt, ai.radius)
+	e.pos = _slide(e.pos, movement.limit_length(ai.speed) * dt * _enemy_slow(e), ai.radius)
 
 func _feed_symbiote(eid: int, alive: Array, dt: float) -> void:
 	var e: Dictionary = state.enemies[eid]
@@ -1210,7 +1437,8 @@ func _hunt(e: Dictionary, ai: Dictionary, target: Dictionary, alive: Array, dist
 			e.aim = direction
 			e.windup_target = e.pos
 			return
-		_hurt(target, ai.damage)
+		if not (Cosmiques.is_zombie(e) and Cosmiques.phase(target)):
+			_hurt(target, ai.damage)
 		e.melee_time = 0.32
 		ai.attack = 0.9 if e.kind == "dog" else 1.05
 	var velocity := Vector2.ZERO
@@ -1234,7 +1462,7 @@ func _hunt(e: Dictionary, ai: Dictionary, target: Dictionary, alive: Array, dist
 		velocity = direction * ai.speed
 	if not direction.is_zero_approx():
 		e.aim = direction
-	var motion := (velocity + push).limit_length(ai.speed) * dt
+	var motion := (velocity + push).limit_length(ai.speed) * dt * _enemy_slow(e)
 	e.pos = _slide(e.pos, motion, ai.radius)
 
 func _hunt_raclure(eid: int, e: Dictionary, ai: Dictionary, target: Dictionary, alive: Array, push: Vector2, dt: float) -> void:
@@ -1366,8 +1594,9 @@ func _wendigo_knockback(e: Dictionary, p: Dictionary, damage: int, force: float,
 	var direction := source.direction_to(p.pos)
 	if direction.is_zero_approx():
 		direction = e.aim
+	var armor_ready: float = p.perk_state.get("armor_ready", INF)
 	_hurt(p, damage)
-	if p.grabbed_by == 0:
+	if p.grabbed_by == 0 and p.perk_state.get("armor_ready", INF) == armor_ready:
 		p.pos = _slide(p.pos, direction * force, PLAYER_RADIUS)
 
 func _hunt_elite(e: Dictionary, ai: Dictionary, target: Dictionary, alive: Array, distance: float, push: Vector2, dt: float) -> void:
@@ -1419,10 +1648,24 @@ func _elite_shot(e: Dictionary, alive: Array, damage: int) -> void:
 func _hurt(p: Dictionary, damage: int) -> void:
 	if p.hp <= 0 or p.shield > 0 or p.hurt > 0 or p.roll_time > 0.0:
 		return
+	if p.perk_state.get("armor_ready", INF) <= state.time:
+		p.perk_state.armor_ready = state.time + Perks.ARMOR_PERIOD
+		var radius := 3.0
+		for eid: int in _nearby_enemies(p.pos, radius):
+			var enemy: Dictionary = state.enemies[eid]
+			if _is_boss(enemy):
+				continue
+			var direction: Vector2 = p.pos.direction_to(enemy.pos)
+			if direction.is_zero_approx():
+				direction = p.aim
+			enemy.pos = _slide(enemy.pos, direction * 1.2, _brains[eid].radius)
+		events.append({"type": "reactive_armor", "id": state.players.find_key(p), "pos": p.pos, "radius": radius})
+		return
 	p.hp = maxi(0, p.hp - maxi(1, roundi(damage * (1.0 - p.resistance))))
 	p.hurt = 0.3
 	p.regen_delay = REGEN_DELAY
 	p.regenerating = false
+	Perks.on_hurt(p, state.time)
 	var id: int = state.players.find_key(p)
 	_soldiers[id].regen = 0.0
 	if p.hp == 0:
@@ -1432,6 +1675,10 @@ func _hurt(p: Dictionary, damage: int) -> void:
 		p.revive = 0.0
 		p.reviver = 0
 		p.reviving = 0
+		if Perks.level(p, "second_chance") > 0 and not p.second_chance_used:
+			p.perk_state.second_chance_at = state.time + 5.0
+		for teammate: Dictionary in state.players.values():
+			Perks.on_ally_down(teammate, state.time)
 		events.append({"type": "down", "id": id, "pos": p.pos})
 
 func _rebuild_geometry() -> void:

@@ -9,10 +9,11 @@ const WS_PORT := 27118
 const PROTOCOL := 2
 const MAX_PLAYERS := 4
 const TIMEOUT_MS := 8500
-# Réserver deux valeurs d'achat inutilisées garde les mêmes RPC et canaux V2.
+# Les actions ponctuelles réutilisent les RPC et canaux V2.
 const GRENADE_REQUEST := -2
 const DECOY_REQUEST := -3
 const KNIFE_REQUEST := -4
+const CYCLE_PERK_REQUEST := -5
 
 signal room_changed
 signal failed(reason: String)
@@ -240,7 +241,7 @@ func _begin(round_id: int, snapshot: Dictionary) -> void:
 		_playing = true
 		started.emit(snapshot)
 
-func send_input(move: Vector2, aim: Vector2, action: bool, upgrade: int, reload_pressed: bool, tapped := false, fire := false, roll := false, grenade := false, decoy := false, knife := false) -> void:
+func send_input(move: Vector2, aim: Vector2, action: bool, upgrade: int, reload_pressed: bool, tapped := false, fire := false, roll := false, grenade := false, decoy := false, knife := false, cycle_perk := false) -> void:
 	_control.rpc_id(1,epoch,move,aim,action)
 	if fire != _trigger_sent:
 		_trigger_sent = fire
@@ -253,6 +254,8 @@ func send_input(move: Vector2, aim: Vector2, action: bool, upgrade: int, reload_
 		_request.rpc_id(1,epoch,DECOY_REQUEST,false,false,false)
 	if knife:
 		_request.rpc_id(1,epoch,KNIFE_REQUEST,false,false,false)
+	if cycle_perk:
+		_request.rpc_id(1,epoch,CYCLE_PERK_REQUEST,false,false,false)
 
 # Reliable edges preserve a click even when press and release arrive in the same tick.
 @rpc("any_peer","call_remote","reliable")
@@ -296,6 +299,8 @@ func _request(round_id: int, upgrade: int, reload_pressed: bool, tapped: bool, r
 			entry.decoy_pressed = true
 		elif upgrade == KNIFE_REQUEST:
 			entry.knife_pressed = true
+		elif upgrade == CYCLE_PERK_REQUEST:
+			entry.cycle_perk_pressed = true
 		if roll:
 			entry.roll_pressed = true
 		if reload_pressed:
@@ -317,10 +322,12 @@ func prepare_inputs() -> void:
 		entry.grenade = entry.get("grenade_pressed",false)
 		entry.decoy = entry.get("decoy_pressed",false)
 		entry.knife = entry.get("knife_pressed",false)
+		entry.cycle_perk = entry.get("cycle_perk_pressed",false)
 		entry.roll_pressed = false
 		entry.grenade_pressed = false
 		entry.decoy_pressed = false
 		entry.knife_pressed = false
+		entry.cycle_perk_pressed = false
 		entry.fire = entry.get("trigger",false) or entry.has("click_aim")
 		if entry.has("click_aim"):
 			entry.aim = entry.click_aim

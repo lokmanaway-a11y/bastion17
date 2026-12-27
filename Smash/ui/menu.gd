@@ -730,7 +730,7 @@ func _controls(p: Vector2, width: float) -> void:
 		[controls.prompt("weapon_panel")+"  /  "+"  ".join(purchases.slice(0,4)),"À l’atelier · Panneau des boosts d’arme"],
 		["  ".join(purchases.slice(4,7)),"À l’atelier · Acheter par touche ou clic"],
 		["MAINTENIR "+controls.prompt("action"),"Réanimer en 10 s · 5 s avec le butin légendaire"],
-		[controls.prompt("roll"),"Roulade une fois débloquée"],
+		[controls.prompt("roll")+"  /  C","Utiliser la capacité équipée  /  Changer de capacité"],
 		[controls.prompt("grenade")+"  /  "+controls.prompt("decoy"),"Grenade explosive  /  Gros Bébé · 10 s"],
 		[controls.prompt("fullscreen")+"  /  "+controls.prompt("pause"),"Plein écran  /  Pause"],
 	]

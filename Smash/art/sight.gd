@@ -82,12 +82,6 @@ func update(camera: Camera3D, origin: Vector2, opened: Array, armory_pos: Vector
 	shadow.render_target_update_mode = SubViewport.UPDATE_ONCE
 	caster.queue_redraw()
 
-func mark_wendigo(actor_position := Vector3.INF) -> void:
-	var uv := Vector2(-10, -10)
-	if actor_position.is_finite():
-		uv = _camera.unproject_position(actor_position + Vector3.UP * 1.7) / _extent
-	(veil.material as ShaderMaterial).set_shader_parameter("wendigo_uv", uv)
-
 func visible_at(target: Vector2, minimum_range := 0.0) -> bool:
 	var ray := target - eye
 	if ray.length_squared() > pow(maxf(_radius, minimum_range), 2.0):

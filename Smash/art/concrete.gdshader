@@ -59,13 +59,13 @@ void fragment() {
 	float glow = .09;
 
 	if (sector == 0) {
-		vec2 panels = world / vec2(4.5, 3.5);
-		panels.x += floor(panels.y) * .5;
 		float wet = smoothstep(.52, .78, patches * .78 + weathered * .22);
-		base = mix(vec3(.184, .219, .245), vec3(.095, .137, .167), wet);
-		base *= .89 + .09 * grain(floor(panels)) + .15 * weathered;
-		base *= 1.0 - seam_at(panels, .009) * .48;
-		rough = mix(.92, .48, wet);
+		float aggregate = grain(floor(world * 11.0));
+		base = mix(vec3(.111, .123, .130), vec3(.063, .079, .091), wet);
+		base *= .82 + .25 * weathered + .15 * aggregate;
+		base *= 1.0 - seam_at(world / vec2(9.4, 6.7), .006) * .18;
+		rough = mix(.98, .73, wet);
+		glow = .035;
 	} else if (sector == 1) {
 		vec2 panels = world / vec2(3.75, 4.7);
 		float burned = smoothstep(.41, .83, patches);

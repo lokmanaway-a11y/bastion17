@@ -62,8 +62,9 @@ func setup(key:String, data:Dictionary, entity_id := 0):
 		creature = Creature.new()
 		model.add_child(creature)
 		creature.build(kind)
-		var radius: float = data.get("radius",.65)
-		Shapes.glow(self,Vector3(0,.086,0),Vector2.ONE*(1.15+1.67*radius),Color("f63b323b"))
+		if kind == "symbiote":
+			var radius: float = data.get("radius",.65)
+			Shapes.glow(self,Vector3(0,.086,0),Vector2.ONE*(1.15+1.67*radius),Color("f63b323b"))
 		return
 	torso = MeshInstance3D.new()
 	hat = MeshInstance3D.new()

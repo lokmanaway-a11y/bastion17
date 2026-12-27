@@ -9,6 +9,7 @@ const Shapes = preload("res://art/shapes.gd")
 const Sight = preload("res://art/sight.gd")
 const Chest = preload("res://art/chest.gd")
 const Gear = preload("res://art/field_gear.gd")
+const PerkVisuals = preload("res://art/perk_visuals.gd")
 const VIEW_SIZE := 18.9
 var sight := Sight.new()
 var markers := Markers.new()
@@ -19,6 +20,7 @@ var heroes := {}
 var mobs := {}
 var drops := {}
 var throwables := {}
+var beacons := {}
 var active := Node3D.new()
 
 var camera := Camera3D.new()
@@ -107,6 +109,7 @@ func show_game():
 	mobs.clear()
 	drops.clear()
 	throwables.clear()
+	beacons.clear()
 	_follow(Vector2.ZERO)
 
 func _follow(pos:Vector2):
@@ -167,23 +170,28 @@ func render(state:Dictionary,local_id:int,dt:float):
 				break
 	var eye: Vector2 = heroes[viewer].root_pos
 	_follow(eye)
-	sight.update(camera,eye,state.opened,armory,state.players[viewer].get("vision",Catalog.BASE_VISION),
-		state.get("wendigo_active",false))
+	var blackout: bool = state.get("wendigo_active",false)
+	sight.update(camera,eye,state.opened,armory,state.players[viewer].get("vision",Catalog.BASE_VISION),blackout)
 	for id in heroes:
-		heroes[id].visible = state.players[id].life != "dead" and (id == viewer or sight.visible_at(heroes[id].root_pos))
-	var visible_wendigo := Vector3.INF
+		var actor: Actor = heroes[id]
+		var player: Dictionary = state.players[id]
+		actor.visible = player.life != "dead" and (id == viewer or sight.visible_at(actor.root_pos))
+		_present_player_perks(actor, player, state.time)
 	for id in mobs:
 		var actor: Actor = mobs[id]
 		var enemy: Dictionary = state.enemies[id]
 		var wendigo: bool = enemy.kind == "wendigo"
 		actor.visible = sight.visible_at(actor.root_pos, Sight.WENDIGO_VISIBLE_RANGE if wendigo else 0.0)
+		_present_enemy_perks(actor, enemy, state.time)
 		if wendigo and actor.visible:
-			visible_wendigo = actor.position
-	sight.mark_wendigo(visible_wendigo)
+			var distance := eye.distance_to(actor.root_pos)
+			var penumbra := smoothstep(Sight.WENDIGO_RADIUS * .89,Sight.WENDIGO_RADIUS,distance) if blackout else 0.0
+			actor.creature.set_penumbra(penumbra)
 	for sector in quay.weapon_vendors.size():
 		var vendor: Node3D = quay.weapon_vendors[sector]
 		vendor.visible = (sector == 0 or sector in state.opened) and sight.visible_at(Arena.WEAPON_SITES[sector])
 	_render_throwables(state.get("throwables",{}),state.time,dt)
+	_render_beacons(state.get("beacons", {}))
 	for id in drops.keys():
 		if not state.drops.has(id):
 			drops[id].queue_free()
@@ -216,6 +224,15 @@ func _render_throwables(records: Dictionary, time: float, dt: float):
 	for id in records:
 		var record: Dictionary = records[id]
 		var p: Vector2 = record.pos
+		if record.get("cosmic", false):
+			if not throwables.has(id):
+				var hologram := PerkVisuals.hologram(record)
+				hologram.position = Vector3(p.x, Arena.ground_height(p) + .065, p.y)
+				hologram.rotation.y = atan2(record.aim.x, record.aim.y)
+				active.add_child(hologram)
+				throwables[id] = hologram
+			throwables[id].visible = sight.visible_at(p)
+			continue
 		var flight: float = record.get("flight",0.0)
 		var cycle := 1.0-clampf(flight/maxf(.001,record.get("flight_duration",.5)),0.0,1.0)
 		var bounce := sin(PI*cycle)*1.44+(1.0-cycle)*1.02
@@ -238,6 +255,44 @@ func _render_throwables(records: Dictionary, time: float, dt: float):
 			node.rotation = Vector3(0,.39*sin(time*1.8),0)
 		node.visible = sight.visible_at(p)
 
+func _render_beacons(records: Dictionary) -> void:
+	for id in beacons.keys():
+		if not records.has(id):
+			beacons[id].queue_free()
+			beacons.erase(id)
+	for id in records:
+		var record: Dictionary = records[id]
+		var pos: Vector2 = record.pos
+		if not beacons.has(id):
+			var beacon := PerkVisuals.beacon(record.radius)
+			beacon.position = Vector3(pos.x, Arena.ground_height(pos), pos.y)
+			active.add_child(beacon)
+			beacons[id] = beacon
+		beacons[id].visible = sight.visible_at(pos)
+
+func _present_player_perks(actor: Actor, player: Dictionary, time: float) -> void:
+	var drone: MeshInstance3D = actor.get_node_or_null("SentinelDrone")
+	var drone_active: bool = player.hp > 0 and player.get("perks", {}).has("sentinel_drone")
+	if drone_active and drone == null:
+		drone = PerkVisuals.drone()
+		drone.name = "SentinelDrone"
+		actor.add_child(drone)
+	if drone != null:
+		drone.visible = drone_active
+		drone.position = Vector3(.91, 1.86 + .085 * sin(time * 4.0), -.12)
+	var phased: bool = player.get("spectral_time", 0.0) > 0.0
+	var overcharged: bool = player.get("overcharge_time", 0.0) > 0.0
+	PerkVisuals.status(actor, "CosmicEffect", player.hp > 0 and (phased or overcharged),
+		PerkVisuals.CYAN if phased else PerkVisuals.AMBER, time, .45)
+
+func _present_enemy_perks(actor: Actor, enemy: Dictionary, time: float) -> void:
+	var burning: bool = enemy.get("burn_until", 0.0) > time
+	var frozen: bool = enemy.get("cryo_until", 0.0) > time
+	var slowed: bool = enemy.get("temporal_until", 0.0) > time
+	var shocked: bool = enemy.get("electric_until", 0.0) > time
+	var tint := PerkVisuals.AMBER if burning else PerkVisuals.CYAN if frozen else PerkVisuals.VIOLET
+	PerkVisuals.status(actor, "PerkEffect", burning or frozen or slowed or shocked, tint, time, .35)
+
 func fx(events:Array):
 	if in_menu:
 		return
@@ -247,6 +302,35 @@ func fx(events:Array):
 			_remains(e.pos,1.83 if e.kind in ["raclure","wendigo","symbiote"] else randf_range(.53,.961))
 		elif e.type=="hit" and e.get("bleeding",false) and sight.visible_at(e.pos) and randf()<.31:
 			_remains(e.pos,randf_range(.26,.43))
+		elif e.has("pos") and sight.visible_at(e.pos):
+			_perk_fx(e)
+
+func _perk_fx(event: Dictionary) -> void:
+	match event.type:
+		"cosmic_active":
+			if event.has("radius"):
+				var tint := PerkVisuals.CYAN if event.kind == "gravity_pulse" else PerkVisuals.VIOLET
+				PerkVisuals.ripple(active, event.pos, event.radius, tint)
+		"explosive_charge":
+			PerkVisuals.ripple(active, event.pos, event.radius, PerkVisuals.AMBER)
+		"reactive_armor":
+			PerkVisuals.ripple(active, event.pos, event.radius, PerkVisuals.CYAN)
+		"electric_discharge":
+			for target: Vector2 in event.targets:
+				_perk_tracer(event.pos, target, PerkVisuals.VIOLET, .65)
+		"ricochet":
+			_perk_tracer(event.pos, event.end, PerkVisuals.AMBER, 1.15)
+		"sentinel_shot":
+			_perk_tracer(event.pos, event.end, PerkVisuals.CYAN, 1.86)
+		"shot":
+			for target: Vector2 in event.get("perk_ends", []):
+				_perk_tracer(event.pos, target, PerkVisuals.AMBER, 1.25)
+
+func _perk_tracer(origin: Vector2, target: Vector2, color: Color, lift: float) -> void:
+	if sight.visible_at(target):
+		var start := Vector3(origin.x, Arena.ground_height(origin) + lift, origin.y)
+		var end := Vector3(target.x, Arena.ground_height(target) + 1.05, target.y)
+		PerkVisuals.tracer(active, start, end, color)
 
 func _pickup(record: Dictionary) -> Node3D:
 	var kind: String = record.kind

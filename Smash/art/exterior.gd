@@ -12,7 +12,6 @@ const BARREL = preload("res://Bastion17/Voirie/Barrel.scn")
 const BARRIER = preload("res://Bastion17/Voirie/TrafficBarrier_1.scn")
 const ROAD = preload("res://Bastion17/Voirie/Street_Straight.scn")
 const ROAD_CRACKED = preload("res://Bastion17/Voirie/Street_Straight_Crack2.scn")
-const CROSSING = preload("res://Bastion17/Voirie/Street_4Way.scn")
 const ROAD_TURN = preload("res://Bastion17/Voirie/Street_Turn.scn")
 const LAMPS = preload("res://Bastion17/Voirie/StreetLights.scn")
 const TRAFFIC_LIGHT = preload("res://Bastion17/Voirie/TrafficLight_1.scn")
@@ -23,8 +22,6 @@ const TIRES = preload("res://Bastion17/Voirie/Wheels_Stack.scn")
 const TRASH = preload("res://Bastion17/Voirie/TrashBag_1.scn")
 const BLOOD = preload("res://Bastion17/Voirie/Blood_3.scn")
 const DRESSING = [
-	[CROSSING, Vector2(0, .35), 0.0, .83], [ROAD, Vector2(0, -6.29), 0.0, .83],
-	[ROAD_CRACKED, Vector2(6.64, .35), PI*.5, .83], [ROAD, Vector2(-6.64, .35), PI*.5, .83],
 	[ROAD_CRACKED, Vector2(-.35, -18.65), 0.0, .69], [ROAD_TURN, Vector2(-16.1, -22.1), PI*.5, .62],
 	[ROAD, Vector2(25.2, 0), PI*.5, .76], [ROAD_CRACKED, Vector2(31.28, 0), PI*.5, .76],
 	[ROAD_CRACKED, Vector2(12.05, 19.89), PI*.5, .61],

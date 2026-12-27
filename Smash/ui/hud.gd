@@ -167,6 +167,7 @@ func _draw() -> void:
 		txt(size.x-PADDING-14,PADDING+24,area.name.to_upper(),bold,18,area.tint,1,178)
 	_health(p,unit)
 	_player_status(p)
+	_proximity_alert(p)
 	var over_upgrade := _shop(p)
 	_context(p)
 	if show_reticle and p.hp > 0:
@@ -184,6 +185,21 @@ func _vignette(alpha: float) -> void:
 	gradient(Rect2(0,size.y-h,size.x,h),clear,red,true)
 	gradient(Rect2(0,0,w,size.y),red,clear)
 	gradient(Rect2(size.x-w,0,w,size.y),clear,red)
+
+
+func _proximity_alert(p: Dictionary) -> void:
+	var direction: Vector2 = p.get("proximity_direction",Vector2.ZERO)
+	if p.hp <= 0 or direction.is_zero_approx():
+		return
+	direction = Vector2(direction.x,direction.y*.836).normalized()
+	var side := direction.orthogonal()
+	var point := size*.5 + direction*minf(108.0,size.y*.16)
+	var tint := Color(RED,.78+.22*sin(_state.time*9.0))
+	for offset in [0.0,9.0]:
+		var base := point + direction*offset
+		var shape := PackedVector2Array([base-side*8,base+direction*7,base+side*8])
+		draw_polyline(shape,INK,5.0,true)
+		draw_polyline(shape,tint,2.4,true)
 
 
 func _raclure_arm(enemy: Dictionary, cx: float, y: float) -> void:
@@ -395,6 +411,7 @@ func _player_status(p: Dictionary) -> void:
 	skull(x+221,y+22,FADED,0.88)
 	txt(x+264,y+29,str(p.kills),bold,19,WHITE,1,31)
 	y = _throwables(p,x,y-6)
+	y = _equipped_perk(p,x,y)
 	y = _bonuses(p,x,y)
 	_teammates(y)
 
@@ -464,9 +481,6 @@ func _throwables(p: Dictionary, x: float, top: float) -> float:
 		["grenade","EXPLOSIVE ×%d" % p.get("grenades",0),AMBER if p.get("grenades",0) > 0 else FADED]]
 	if p.get("decoy_unlocked",false):
 		tools.append(["decoy","GROS BÉBÉ ×%d" % p.get("decoys",0),AMBER if p.get("decoys",0) > 0 else FADED])
-	if p.roll_unlocked:
-		var ready: bool = p.roll_cooldown <= 0.0
-		tools.append(["roll","ROULADE" if ready else "ROULADE %.1f s" % p.roll_cooldown,MINT if ready else FADED])
 	var pitch := WEAPON_BOX.x/2
 	for i in tools.size():
 		var left := x+pitch*(i%2)
@@ -486,6 +500,35 @@ func _throwables(p: Dictionary, x: float, top: float) -> float:
 				txt(x+10,top+17,"GROS BÉBÉ ACTIF",mono,12,AMBER)
 				txt(x+WEAPON_BOX.x-10,top+18,"%02d s" % ceili(throwable.ttl),mono,13,WHITE,1)
 				break
+	return top
+
+
+func _equipped_perk(p: Dictionary, x: float, top: float) -> float:
+	var equipped: String = p.get("active_perk","")
+	if equipped.is_empty() and p.get("roll_unlocked",false):
+		equipped = "roll"
+	var perk: Dictionary = Loot.REWARDS.get(equipped,{})
+	if not perk.get("active",false):
+		return top
+	var remaining: float = p.get("roll_cooldown",0.0) if equipped == "roll" else p.get("active_cd",0.0)
+	var tint: Color = (MINT if equipped == "roll" else Loot.RARITIES.cosmic.color) if remaining <= 0.0 else FADED
+	var prompt := controls.prompt("roll")
+	var key_width := maxf(24.0,span(mono,12,prompt)+8.0)
+	var choices := int(p.get("roll_unlocked",false))
+	for id in p.get("perks",{}):
+		if Loot.REWARDS.get(id,{}).get("active",false):
+			choices += 1
+	var switch_prompt := "C" if choices > 1 else ""
+	var status := "%.1f s" % remaining if remaining > 0.0 else "PRÊT"
+	var status_right := x+WEAPON_BOX.x-(34.0 if not switch_prompt.is_empty() else 9.0)
+	top -= 30.0
+	cut(Rect2(x,top,WEAPON_BOX.x,26),DARK,5)
+	keycap(x+5,top+4,prompt,tint,key_width,18)
+	var name_x := x+key_width+11.0
+	txt(name_x,top+18,perk.name.to_upper(),bold,16,tint,0,status_right-span(mono,12,status)-name_x-8.0)
+	txt(status_right,top+17,status,mono,12,tint,1)
+	if not switch_prompt.is_empty():
+		keycap(x+WEAPON_BOX.x-27,top+4,switch_prompt,MINT,20,18)
 	return top
 
 

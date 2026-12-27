@@ -7,6 +7,7 @@ const SectorProps = preload("res://art/sector_props.gd")
 const Blizzard = preload("res://art/blizzard.gd")
 const Exterior = preload("res://art/exterior.gd")
 const Exploration = preload("res://art/exploration.gd")
+const EconomyStations = preload("res://art/economy_stations.gd")
 const FLOOR = preload("res://art/concrete.gdshader")
 const X = Vector3.RIGHT
 const Y = Vector3.UP
@@ -22,19 +23,27 @@ const RED := Color("fa564500")
 const YELLOW := Color("b18b52")
 const GREEN := Color("518070")
 const HULL := Color("934a37")
-const WALL_BASES := [Color("353f49"), Color("314544"), Color("556c7d"), Color("534941"), Color("493c37")]
-const WALL_CAPS := [Color("536773"), Color("456359"), Color("738c9e"), Color("766456"), Color("6b5550")]
+const WALL_BASES := [Color("353f49"), Color("314544"), Color("556c7d"), Color("534941"), Color("493c37"),
+	Color("503b2c"), Color("48344e"), Color("25464a"), Color("384739")]
+const WALL_CAPS := [Color("536773"), Color("456359"), Color("738c9e"), Color("766456"), Color("6b5550"),
+	Color("9c7450"), Color("9d5890"), Color("5e9694"), Color("627a55")]
+const WALL_HEIGHTS := [1.32, 1.49, 1.39, 1.88, 1.41, 1.6, 1.82, 1.62, 1.95]
 
 var doors := {}
 var armory: Node3D
 var weapon_vendors: Array[Node3D] = []
+var _economy: Node3D
 
 func _ready() -> void:
 	_floor()
 	Exploration.build(self)
 	armory = Exploration.build_armory(self)
-	for sector in Arena.WEAPON_SITES.size():
-		weapon_vendors.append(Exploration.build_weapon_vendor(self, sector))
+	weapon_vendors.append(Node3D.new())
+	add_child(weapon_vendors[0])
+	for sector in range(1, Arena.WEAPON_SITES.size()):
+		weapon_vendors.append(Exploration.build_weapon_chest(self, sector))
+	_economy = EconomyStations.new()
+	add_child(_economy)
 	Exterior.build(self)
 	_perimeter()
 	Details.build(self)
@@ -94,7 +103,7 @@ func _perimeter() -> void:
 		group.place(self)
 
 func _wall(group: Shapes, length: float, i: int, base: Color, cap: Color) -> void:
-	var height: float = [1.32, 1.49, 1.39, 1.88, 1.41][i]
+	var height: float = WALL_HEIGHTS[i]
 	group.box(Vector3(0, .13, 0), Vector3(length, .67, 1), DEEP, .05)
 	group.box(Vector3(0, height * .48, 0), Vector3(length, height, .93), base, .041)
 	group.box(Vector3(0, height, 0), Vector3(length, .132, .99), cap, .052)
@@ -354,3 +363,12 @@ func set_open(opened: Array, dt: float) -> void:
 		panel.visible = panel.position.y > -2.0
 		assembly.closed.visible = not active
 		assembly.open.visible = active
+
+func set_economy(state: Dictionary, dt: float, sight = null, player_id := 0) -> void:
+	_economy.render(state, dt, sight)
+	var p: Dictionary = state.players.get(player_id, {})
+	var annexes: Dictionary = p.get("weapon_annexes", {})
+	for sector in range(1, weapon_vendors.size()):
+		if weapon_vendors[sector].visible:
+			var case: Node3D = weapon_vendors[sector].get_node("Case")
+			case.open_amount(move_toward(case.amount, 1.0 if annexes.has(sector) else 0.0, dt * 4.0))

@@ -1,7 +1,12 @@
 extends RefCounted
 
 # Plan du bastion en coordonnées X/Z. Chaque secteur assemble des parcelles fixes.
-const BOUNDS := Rect2(-36, -30, 72, 60)
+const BOUNDS := Rect2(-36, -45, 90, 92)
+const MARKET := 5
+const CASINO := 6
+const WORKSHOP := 7
+const BUNKER := 8
+const BUNKER_SAFE := Rect2(24.2, 34.5, 11.3, 10.0)
 const ROOMS := [
 	{"name": "Quai 17", "short": "QUAI 17", "rect": Rect2(-16, -13, 32, 26),
 		"cells": [Rect2(-16, -13, 27, 5), Rect2(-16, -8, 32, 16), Rect2(-11, 8, 27, 5)],
@@ -21,7 +26,19 @@ const ROOMS := [
 	{"name": "Dépôt ferroviaire", "short": "DÉPÔT", "rect": Rect2(-36, -11, 20, 23),
 		"cells": [Rect2(-24, -5, 8, 11), Rect2(-36, -11, 12, 17), Rect2(-36, 6, 9, 6),
 			Rect2(-30, -26, 4, 6), Rect2(-30, -20, 6, 9), Rect2(-34, 12, 6, 6), Rect2(-34, 18, 15, 6)],
-		"tint": Color("e99b73"), "sign": Vector2(-21.7, -.1)}
+		"tint": Color("e99b73"), "sign": Vector2(-21.7, -.1)},
+	{"name": "Marché noir", "short": "MARCHÉ NOIR", "rect": Rect2(-23, -45, 22, 15),
+		"cells": [Rect2(-23, -45, 22, 15)], "requires": 1,
+		"tint": Color("f7bf6d"), "sign": Vector2(-9, -34)},
+	{"name": "Casino clandestin", "short": "CASINO", "rect": Rect2(36, -11, 18, 22),
+		"cells": [Rect2(36, -11, 18, 22)], "requires": 2,
+		"tint": Color("f194ea"), "sign": Vector2(40, 4)},
+	{"name": "Ateliers du bastion", "short": "PROJETS DU BASTION", "rect": Rect2(-1, 30, 25, 17),
+		"cells": [Rect2(-1, 30, 25, 17)], "requires": 3,
+		"tint": Color("8bebd5"), "sign": Vector2(9, 35)},
+	{"name": "Bunker", "short": "BUNKER", "rect": Rect2(24, 34, 12, 11),
+		"cells": [Rect2(24, 34, 12, 11)], "requires": 3,
+		"tint": Color("b0fb8d"), "sign": Vector2(30, 37)},
 ]
 const STARTS := [Vector2(0, 0), Vector2(1.7, 1.3), Vector2(-1.7, 1.3), Vector2(0, -1.7)]
 # Clear sites in the starting quay, available while every gate is closed.
@@ -29,7 +46,7 @@ const ARMORY_SITES := [Vector2(0, 9), Vector2(-11, -1.5), Vector2(11.5, 2.7), Ve
 const ARMORY_FOOTPRINT := Rect2(-1.31, .44, 2.62, .42)
 const ARMORY_RANGE := 3.3
 const ARMORY_HEIGHT_TOLERANCE := 0.58
-const WEAPON_SITES := [Vector2(12, -4.8), Vector2(1.7, -19.5), Vector2(33.4, 1.9),
+const WEAPON_SITES := [Vector2.ZERO, Vector2(1.7, -19.5), Vector2(32.4, 2.8),
 	Vector2(5.55, 24.3), Vector2(-23, -3.2)]
 const WEAPON_RANGE := 2.4
 const QUAY_CACHE_POS := Vector2(6.65, -9.80)
@@ -51,7 +68,7 @@ const WALL_GROUPS := [
 		Rect2(10.5, -13, 1, 5), Rect2(15.5, -8, 1, 2), Rect2(15.5, 7, 1, 6)],
 	# Enceinte de la centrale et recul du poste haute tension.
 	[Rect2(-10, -13.5, 7, 1), Rect2(3, -13.5, 6, 1), Rect2(-22, -20.5, 12, 1),
-		Rect2(-4, -26.5, 13, 1), Rect2(-22, -30.5, 18, 1), Rect2(-22.5, -30, 1, 4),
+		Rect2(-4, -26.5, 13, 1), Rect2(-22, -30.5, 10, 1), Rect2(-6, -30.5, 2, 1), Rect2(-22.5, -30, 1, 4),
 		Rect2(-4.5, -30, 1, 4), Rect2(-10.5, -20, 1, 7),
 		Rect2(8.5, -26, 1, 4), Rect2(8.5, -16, 1, 3),
 		Rect2(-30, -26.5, 8, 1), Rect2(-26, -20.5, 4, 1),
@@ -59,12 +76,12 @@ const WALL_GROUPS := [
 	# Aire exposée et aile nord du hangar.
 	[Rect2(31, -16.5, 5, 1), Rect2(16, -6.5, 9, 1), Rect2(27, 11.5, 9, 1),
 		Rect2(16, 6.5, 5, 1), Rect2(15.5, -6, 1, 3), Rect2(15.5, 3, 1, 4),
-		Rect2(20.5, 7, 1, 5), Rect2(24.5, -16, 1, 10), Rect2(35.5, -16, 1, 28),
+		Rect2(20.5, 7, 1, 5), Rect2(24.5, -16, 1, 10), Rect2(35.5, -16, 1, 13), Rect2(35.5, 3, 1, 9),
 		Rect2(30.5, -22, 1, 6), Rect2(16, 11.5, 5, 1),
 		Rect2(15.5, 12, 1, 6), Rect2(26.5, 12, 1, 6), Rect2(21, 17.5, 6, 1)],
 	# Murs du terminal dont le toit s'est effondré.
 	[Rect2(-9, 12.5, 6, 1), Rect2(3, 12.5, 4, 1), Rect2(7, 17.5, 9, 1),
-		Rect2(-9, 25.5, 11, 1), Rect2(2, 29.5, 19, 1),
+		Rect2(-9, 25.5, 11, 1), Rect2(2, 29.5, 5, 1), Rect2(14, 29.5, 7, 1),
 		Rect2(-9.5, 13, 1, 5), Rect2(-9.5, 24, 1, 2),
 		Rect2(6.5, 13, 1, 5), Rect2(1.5, 26, 1, 4), Rect2(20.5, 18, 1, 12)],
 	# Tête de ligne et murs de soutènement du dépôt.
@@ -74,9 +91,17 @@ const WALL_GROUPS := [
 		Rect2(-16.5, -5, 1, 2), Rect2(-16.5, 3, 1, 3), Rect2(-27.5, 6, 1, 6),
 		Rect2(-30.5, -26, 1, 15), Rect2(-24.5, -20, 1, 9),
 		Rect2(-34.5, 12, 1, 12), Rect2(-28.5, 12, 1, 6),
-		Rect2(-28, 17.5, 19, 1), Rect2(-34, 23.5, 25, 1)]
+		Rect2(-28, 17.5, 19, 1), Rect2(-34, 23.5, 25, 1)],
+	# Marché, casino, ateliers et refuge.
+	[Rect2(-23, -45.5, 22, 1), Rect2(-23.5, -45, 1, 15), Rect2(-1.5, -45, 1, 15),
+		Rect2(-23, -30.5, 1, 1), Rect2(-4, -30.5, 3, 1)],
+	[Rect2(36, -11.5, 18, 1), Rect2(36, 10.5, 18, 1), Rect2(53.5, -11, 1, 22)],
+	[Rect2(-1, 29.5, 3, 1), Rect2(21, 29.5, 3, 1), Rect2(-1.5, 30, 1, 17),
+		Rect2(-1, 46.5, 25, 1), Rect2(23.5, 30, 1, 7), Rect2(23.5, 42, 1, 5)],
+	[Rect2(24, 33.5, 12, 1), Rect2(24, 44.5, 12, 1), Rect2(35.5, 34, 1, 11)]
 ]
-const WALLS := WALL_GROUPS[0] + WALL_GROUPS[1] + WALL_GROUPS[2] + WALL_GROUPS[3] + WALL_GROUPS[4]
+const WALLS := WALL_GROUPS[0] + WALL_GROUPS[1] + WALL_GROUPS[2] + WALL_GROUPS[3] + WALL_GROUPS[4] \
+	+ WALL_GROUPS[5] + WALL_GROUPS[6] + WALL_GROUPS[7] + WALL_GROUPS[8]
 const DOORS := [
 	{"id": 1, "name": "Centrale", "rect": Rect2(-3, -13.5, 6, 1), "entry": Vector2.UP,
 		"perk": "Cadence +15 %", "price": 1125},
@@ -93,6 +118,9 @@ const LINKS := [
 	{"rooms": [1, 2], "rect": Rect2(16.5, -22, 1, 6)},
 	{"rooms": [2, 3], "rect": Rect2(16, 14.5, 11, 1)},
 	{"rooms": [3, 4], "rect": Rect2(-19.5, 18, 1, 6)},
+	{"rooms": [1, MARKET], "rect": Rect2(-12, -30.5, 6, 1)},
+	{"rooms": [2, CASINO], "rect": Rect2(35.5, -3, 1, 6)},
+	{"rooms": [3, WORKSHOP], "rect": Rect2(7, 29.5, 7, 1)},
 ]
 const PROPS := [
 	# Quai de chargement, voies de tir croisées entre les portes.
@@ -138,7 +166,10 @@ const SPAWNS := [
 	{"room": 3, "pos": Vector2(-6.65, 23.45)}, {"room": 3, "pos": Vector2(18.5, 27.1)},
 	{"room": 3, "pos": Vector2(8.75, 26.35)}, {"room": 3, "pos": Vector2(15, 20.25)},
 	{"room": 4, "pos": Vector2(-33.85, -8.95)}, {"room": 4, "pos": Vector2(-33.5, 9.6)},
-	{"room": 4, "pos": Vector2(-28.5, .45)}, {"room": 4, "pos": Vector2(-22.3, 3.75)}
+	{"room": 4, "pos": Vector2(-28.5, .45)}, {"room": 4, "pos": Vector2(-22.3, 3.75)},
+	{"room": MARKET, "pos": Vector2(-21, -33)}, {"room": MARKET, "pos": Vector2(-3, -37)},
+	{"room": CASINO, "pos": Vector2(49, -8)}, {"room": CASINO, "pos": Vector2(51, 8)},
+	{"room": WORKSHOP, "pos": Vector2(2, 39)}, {"room": WORKSHOP, "pos": Vector2(21, 33)}
 ]
 
 static func obstacles(opened: Array, armory_pos: Vector2, include_armory := true) -> Array:
@@ -156,7 +187,10 @@ static func obstacles(opened: Array, armory_pos: Vector2, include_armory := true
 	return result
 
 static func link_is_open(link: Dictionary, opened: Array) -> bool:
-	return link.rooms[0] in opened and link.rooms[1] in opened
+	return room_is_open(link.rooms[0], opened) and room_is_open(link.rooms[1], opened)
+
+static func room_is_open(sector: int, opened: Array) -> bool:
+	return sector == 0 or int(ROOMS[sector].get("requires", sector)) in opened
 
 static func in_armory_range(pos: Vector2, armory_pos: Vector2, opened: Array) -> bool:
 	return (pos.distance_squared_to(armory_pos) <= ARMORY_RANGE * ARMORY_RANGE
@@ -164,12 +198,17 @@ static func in_armory_range(pos: Vector2, armory_pos: Vector2, opened: Array) ->
 		and cast_obstacles(obstacles(opened, armory_pos, false), pos, armory_pos - pos, 1.0) >= 1.0)
 
 static func near_weapon_site(pos: Vector2, opened: Array) -> bool:
+	return weapon_annex_at(pos, opened) > 0
+
+static func weapon_annex_at(pos: Vector2, opened: Array) -> int:
 	var sector := room_at(pos)
-	if sector != 0 and sector not in opened:
-		return false
+	if sector <= 0 or sector >= WEAPON_SITES.size() or sector not in opened:
+		return 0
 	var site: Vector2 = WEAPON_SITES[sector]
-	return (pos.distance_squared_to(site) <= WEAPON_RANGE * WEAPON_RANGE
-		and cast_obstacles(obstacles(opened, Vector2.ZERO, false), pos, site - pos, 1.0) >= 1.0)
+	if pos.distance_squared_to(site) <= WEAPON_RANGE * WEAPON_RANGE \
+		and cast_obstacles(obstacles(opened, Vector2.ZERO, false), pos, site - pos, 1.0) >= 1.0:
+		return sector
+	return 0
 
 # Distance to the nearest solid on the ray. A segment with reach 1 tests line of sight.
 static func cast_obstacles(solids: Array, origin: Vector2, direction: Vector2, reach: float, padding := 0.0) -> float:

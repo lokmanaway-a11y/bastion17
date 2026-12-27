@@ -27,7 +27,7 @@ func setup() -> void:
 func pose(legs: Array, torso: Node3D, head: Node3D, data: Dictionary, speed: float, dt: float) -> void:
 	age += dt
 	var grabbed: bool = data.get("grabbed_by", 0) != 0
-	var crouched: bool = data.get("roll_time", 0.0) > 0.0 or data.get("life", "") == "downed"
+	var crouched: bool = data.get("roll_time", 0.0) > 0.0 or data.get("life", "") == "down"
 	var clip := &"Idle_Gun"
 	if data.hp <= 0 or crouched:
 		clip = &"Duck"

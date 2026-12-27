@@ -7,17 +7,19 @@ const Loot = preload("res://game/loot.gd")
 const Perks = preload("res://game/perks.gd")
 const Cosmiques = preload("res://game/cosmiques.gd")
 const Sight = preload("res://art/sight.gd")
+const Economy = preload("res://game/economy.gd")
 const CELL := 0.5
 const PLAYER_RADIUS := 0.37
 const MOB_RADIUS := 0.36
 const BOSS_RADIUS := 0.78
 const SMASH_RADIUS := 4.0
-const REVIVE_SECONDS := 10.0
+const REVIVE_SECONDS := 7.0
 const FAST_REVIVE_SECONDS := 5.0
+const MEDIC_REVIVE_SECONDS := 5.5
 const REVIVE_RANGE := 2.2
 const DOWN_SECONDS := 45.0
-const FIRST_BREAK := 2.0
-const ROUND_BREAK := 10.0
+const FIRST_BREAK := 5.0
+const LAST_BREAK := 8.0
 const REGEN_DELAY := 5.0
 const REGEN_RATE := 8.0
 const GRENADE_RADIUS := 4.3
@@ -37,6 +39,10 @@ const CREDIT_FACTOR := 0.75
 const GROUND_HEAL := 35
 const FURY_SPEED_FACTOR := 1.30
 const FURY_DROP_CHANCE := 0.035
+const BIG_BROTHER_CHANCE := 0.05
+const PERSONAL_CHEST_ENEMIES := ["big_brother", "draugr", "white_lady"]
+const HORDE_CELL := 3.0
+const WHITE_LADY_ESCORT := 3
 const STANDARD_BONUSES := ["heal", "shield", "cash", "freeze"]
 const WENDIGO_DASH_RANGE := 10.0
 const WENDIGO_DASH_SPEED := 15.0
@@ -44,14 +50,15 @@ const WENDIGO_DASH_WINDUP := 0.72
 const RACLURE_REACH := 10.0
 const RACLURE_CRY_RANGE := 24.0
 const RACLURE_SOLO_ESCAPE := 1.8
-const RACLURE_ARM_RADIUS := 0.29
+const RACLURE_ARM_RADIUS := 0.36
+const RACLURE_ARM_EXTENSION := 0.14
 const SYMBIOTE_GROWTH := 0.32
 const SYMBIOTE_MAX_FEEDS := 8
 const SYMBIOTE_BODY_RADIUS := 1.24
 const LARGE_ENEMIES := ["wendigo", "symbiote", "boss", "raclure"]
 const ELITE_RANGE := 14.0
 const ELITE_WINDUP := 0.95
-const KILL_REWARD := {"zombie": 50, "dog": 60, "runner": 60, "boss": 500, "wendigo": 575, "symbiote": 650, "raclure": 550, "elite": 220}
+const KILL_REWARD := {"zombie": 50, "dog": 60, "runner": 60, "boss": 500, "wendigo": 575, "symbiote": 650, "raclure": 550, "elite": 220, "big_brother": 145, "draugr": 295, "white_lady": 325, "little_lady": 45}
 
 var wrapped_speed_interval := 2.4
 
@@ -63,6 +70,7 @@ var _brains: Dictionary = {}
 var _solids: Array
 var _grid: AStarGrid2D
 var _boss_grid: AStarGrid2D
+var _raclure_grid: AStarGrid2D
 var _symbiote_grid: AStarGrid2D
 var _pending: Array[String] = []
 var _serial := 0
@@ -73,6 +81,8 @@ var _boss_count := 0
 var _large_bosses: Array = []
 var _last_large_boss := ""
 var _next_elite_boss := 0
+var _next_special_wave := 0
+var _next_special_kind := ""
 var _until_drop := 0
 
 func start(roster: Dictionary) -> void:
@@ -83,6 +93,7 @@ func start(roster: Dictionary) -> void:
 		"armory_pos": Arena.ARMORY_SITES.pick_random(),
 		"phase": "break", "timer": 0.0, "time": 0.0, "freeze": 0.0
 	}
+	Economy.start(state)
 	events.clear()
 	_soldiers.clear()
 	_brains.clear()
@@ -94,6 +105,8 @@ func start(roster: Dictionary) -> void:
 	_large_bosses = LARGE_ENEMIES.duplicate()
 	_last_large_boss = ""
 	_next_elite_boss = _rng.randi_range(4, 5)
+	_next_special_wave = _rng.randi_range(5, 7)
+	_next_special_kind = "draugr"
 	for id in roster:
 		var cls: int = roster[id].cls
 		var spec: Dictionary = Catalog.CLASSES[cls]
@@ -106,8 +119,9 @@ func start(roster: Dictionary) -> void:
 			"reviving": 0, "bleedout": 0.0, "grabbed_by": 0, "velocity": Vector2.ZERO,
 			"second_chance_used": false
 		}
-		_reset_progression(state.players[id])
 		var p: Dictionary = state.players[id]
+		Economy.start_player(p)
+		_reset_progression(p)
 		_sync_weapon(p)
 		p.mag = p.mag_size
 		_soldiers[id] = {
@@ -143,6 +157,7 @@ func step(dt: float, inputs: Dictionary) -> void:
 	state.time += dt
 	state.freeze = maxf(0.0, state.freeze - dt)
 	Cosmiques.step_world(self, dt)
+	Economy.step(self, dt)
 	for id in state.players:
 		_step_player(id, inputs.get(id, {}), dt)
 	_revive_nearby(inputs, dt)
@@ -161,17 +176,21 @@ func step(dt: float, inputs: Dictionary) -> void:
 		if state.timer > 0:
 			return
 		state.phase = "fight"
+		Economy.update_radar(state, _next_boss, _planned_boss_kind())
 		for p: Dictionary in alive:
 			if Perks.level(p, "individual_kit") > 0:
 				p.hp = mini(p.max_hp, p.hp + 15 * Perks.level(p, "individual_kit"))
 		if state.boss_kind == "wendigo" and alive.size() > 1:
 			_separate_players(alive)
 	_spawn_timer -= dt
-	if _spawn_timer <= 0 and not _pending.is_empty() and state.enemies.size() < 64:
+	var late_waves := maxi(0, state.wave - 9)
+	var open_rooms := _open_room_count()
+	if _spawn_timer <= 0.0 and not _pending.is_empty() and state.enemies.size() < mini(80, 44 + 4 * open_rooms + 2 * late_waves):
 		_spawn(_pending.pop_back(), alive)
-		_spawn_timer = maxf(0.09, 0.29 - state.wave * 0.021) / sqrt(float(alive.size()))
+		var interval := maxf(0.06, 0.29 - state.wave * 0.018 - open_rooms * 0.005 - late_waves * 0.004)
+		_spawn_timer = interval / sqrt(float(alive.size()))
 	_step_enemies(alive, dt)
-	state.left = state.enemies.size() + _pending.size()
+	state.left = _remaining_enemies()
 	if _living().is_empty():
 		if not _second_chance_pending():
 			state.phase = "over"
@@ -181,7 +200,7 @@ func step(dt: float, inputs: Dictionary) -> void:
 func _prepare_wave() -> void:
 	state.wave += 1
 	state.phase = "break"
-	state.timer = FIRST_BREAK if state.wave == 1 else ROUND_BREAK
+	state.timer = lerpf(FIRST_BREAK, LAST_BREAK, clampf(float(state.wave - 1) / 9.0, 0.0, 1.0))
 	state.boss = state.wave == _next_boss
 	state.dogs = state.wave == _next_dogs
 	state.elite = false
@@ -196,15 +215,7 @@ func _prepare_wave() -> void:
 			_next_elite_boss += _rng.randi_range(3, 5)
 			state.boss_kind = "elite"
 		else:
-			if _large_bosses.is_empty():
-				_large_bosses = LARGE_ENEMIES.duplicate()
-				for i in range(_large_bosses.size() - 1, 0, -1):
-					var j := _rng.randi_range(0, i)
-					var kind: String = _large_bosses[i]
-					_large_bosses[i] = _large_bosses[j]
-					_large_bosses[j] = kind
-				if _large_bosses[0] == _last_large_boss:
-					_large_bosses.append(_large_bosses.pop_front())
+			_refill_large_bosses()
 			state.boss_kind = _large_bosses.pop_front()
 			_last_large_boss = state.boss_kind
 	if state.dogs:
@@ -214,21 +225,30 @@ func _prepare_wave() -> void:
 	if state.boss_kind == "wendigo":
 		state.dogs = false
 	else:
-		var count := roundi((14 + 5 * state.wave) * (1.0 + 0.60 * (state.players.size() - 1)))
+		var late_waves := maxi(0, state.wave - 9)
+		var room_count := _open_room_count()
+		var base_count: int = 14 + (5 + room_count) * state.wave + 3 * room_count
+		base_count += roundi(2.0 * pow(late_waves, 1.30))
+		var count := roundi(base_count * (1.0 + 0.60 * (state.players.size() - 1)))
 		for i in count:
 			if state.dogs and state.boss_kind != "symbiote":
 				_pending.append("dog")
 			elif _rng.randf() < minf(0.62, 0.08 + state.wave * 0.07):
 				_pending.append("runner")
 			else:
-				_pending.append("zombie")
+				_pending.append("big_brother" if _rng.randf() < BIG_BROTHER_CHANCE else "zombie")
+	if state.wave >= _next_special_wave and state.boss_kind != "wendigo":
+		_pending.insert(_pending.size() / 2, _next_special_kind)
+		_next_special_kind = "white_lady" if _next_special_kind == "draugr" else "draugr"
+		_next_special_wave = state.wave + _rng.randi_range(3, 5)
 	if state.elite:
 		for i in (2 + state.players.size()):
 			_pending.append("elite")
 	elif state.boss:
 		_pending.append(state.boss_kind)
-	state.left = _pending.size()
+	state.left = _remaining_enemies()
 	if state.wave == 1:
+		Economy.wave_started(self, _next_boss, _planned_boss_kind())
 		return
 	for id in state.players:
 		var p: Dictionary = state.players[id]
@@ -238,17 +258,49 @@ func _prepare_wave() -> void:
 		elif p.life == "alive":
 			p.mag = p.mag_size
 			p.reload = 0.0
-		if state.wave % GRENADE_REFILL_INTERVAL == 0:
+		if state.wave % GRENADE_REFILL_INTERVAL == 0 and not Economy.project_complete(state, "factory"):
 			p.grenades = mini(Loot.MAX_GRENADES, p.grenades + 1)
 		if p.decoy_unlocked and state.wave >= p.decoy_refill_wave:
 			p.decoys = mini(Loot.MAX_DECOYS, p.decoys + 1)
 			p.decoy_refill_wave = state.wave + DECOY_REFILL_INTERVAL
+	var radar_wave: int = state.wave if state.boss else _next_boss
+	var radar_kind: String = state.boss_kind if state.boss else _planned_boss_kind()
+	Economy.wave_started(self, radar_wave, radar_kind)
+
+func _open_room_count() -> int:
+	var count: int = state.opened.size()
+	for room in [Arena.MARKET, Arena.CASINO, Arena.WORKSHOP]:
+		if Arena.room_is_open(room, state.opened):
+			count += 1
+	return count
+
+func _remaining_enemies() -> int:
+	return state.enemies.size() + _pending.size() + WHITE_LADY_ESCORT * _pending.count("white_lady")
+
+func _refill_large_bosses() -> void:
+	if not _large_bosses.is_empty():
+		return
+	_large_bosses = LARGE_ENEMIES.duplicate()
+	for i in range(_large_bosses.size() - 1, 0, -1):
+		var j := _rng.randi_range(0, i)
+		var kind: String = _large_bosses[i]
+		_large_bosses[i] = _large_bosses[j]
+		_large_bosses[j] = kind
+	if _large_bosses[0] == _last_large_boss:
+		_large_bosses.append(_large_bosses.pop_front())
+
+func _planned_boss_kind() -> String:
+	if _boss_count + 1 == _next_elite_boss:
+		return "elite"
+	_refill_large_bosses()
+	return _large_bosses.front()
 
 func _reset_progression(p: Dictionary) -> void:
 	p.up = []
 	p.up.resize(Catalog.UPGRADES.size())
 	p.up.fill(0)
 	p.damage_up = 0
+	p.weapon_prestige = 0
 	p.reload_level = 0
 	Perks.reset(p)
 	Cosmiques.reset(p)
@@ -265,6 +317,10 @@ func _reset_progression(p: Dictionary) -> void:
 	p.minimap = false
 	p.fast_revive = false
 	p.revive_seconds = REVIVE_SECONDS
+	p.down_sidearm = false
+	p.sidearm_mag = 0
+	p.sidearm_reload = 0.0
+	p.cosmic_weapon_pending = false
 	p.regen_delay = 0.0
 	p.regenerating = false
 	p.grenades = 1
@@ -282,7 +338,6 @@ func _reset_progression(p: Dictionary) -> void:
 func _step_player(id: int, controls: Dictionary, dt: float) -> void:
 	var p: Dictionary = state.players[id]
 	var soldier: Dictionary = _soldiers[id]
-	var spec: Dictionary = Catalog.CLASSES[p.cls]
 	for key in ["hurt", "shield", "fury", "cash_buff"]:
 		p[key] = maxf(0.0, p[key] - dt)
 	p.reviving = 0
@@ -302,6 +357,8 @@ func _step_player(id: int, controls: Dictionary, dt: float) -> void:
 	p.roll_cooldown = maxf(0.0, p.roll_cooldown - dt)
 	Cosmiques.step_player(p, dt)
 	if p.hp == 0:
+		if p.down_sidearm:
+			_step_down_sidearm(id, p, soldier, controls, dt)
 		return
 	_regenerate(p, soldier, dt)
 	soldier.notice = maxf(0.0, soldier.notice - dt)
@@ -333,11 +390,7 @@ func _step_player(id: int, controls: Dictionary, dt: float) -> void:
 		p.pos = _slide(p.pos, p.roll_dir * Loot.ROLL_SPEED * roll_step, PLAYER_RADIUS)
 		p.roll_time = maxf(0.0, p.roll_time - dt)
 	elif not move.is_zero_approx():
-		var speed: float = spec.speed * Catalog.BASE_SPEED_FACTOR * (1.0 + Catalog.SPEED_PER_LEVEL * p.up[0] + Catalog.LEGS_SPEED_PER_LEVEL * p.up[Catalog.ARMORY_LEGS])
-		speed *= Perks.speed_factor(p, state.time)
-		if p.fury > 0.0:
-			speed *= FURY_SPEED_FACTOR
-		p.pos = _slide(p.pos, move * speed * dt, PLAYER_RADIUS)
+		p.pos = _slide(p.pos, move * _player_move_speed(p) * dt, PLAYER_RADIUS)
 	p.velocity = (p.pos - last_pos) / dt
 	var upgrade: int = controls.get("upgrade", -1)
 	if upgrade >= 0 and upgrade < Catalog.UPGRADES.size():
@@ -387,10 +440,46 @@ func _step_player(id: int, controls: Dictionary, dt: float) -> void:
 			p.reload = p.reload_time
 	_fire(id, p, weapon_spec, last_bullet)
 
+func _player_move_speed(p: Dictionary) -> float:
+	var spec: Dictionary = Catalog.CLASSES[p.cls]
+	var speed: float = spec.speed * Catalog.BASE_SPEED_FACTOR * (1.0 + Catalog.SPEED_PER_LEVEL * p.up[0] + Catalog.LEGS_SPEED_PER_LEVEL * p.up[Catalog.ARMORY_LEGS])
+	speed *= Perks.speed_factor(p, state.time)
+	return speed * FURY_SPEED_FACTOR if p.fury > 0.0 else speed
+
+func _step_down_sidearm(id: int, p: Dictionary, soldier: Dictionary, controls: Dictionary, dt: float) -> void:
+	var spec := Catalog.weapon_spec(p.cls, 0)
+	if p.sidearm_reload > 0.0:
+		p.sidearm_reload = maxf(0.0, p.sidearm_reload - dt)
+		if p.sidearm_reload == 0.0:
+			p.sidearm_mag = spec.mag
+	if p.sidearm_mag == 0 or (p.sidearm_mag < spec.mag and controls.get("reload", false)):
+		if p.sidearm_reload == 0.0:
+			p.sidearm_reload = spec.reload * Catalog.RELOAD_FACTOR
+	soldier.cooldown = maxf(0.0, soldier.cooldown - dt)
+	var aim: Vector2 = controls.get("aim", Vector2.ZERO)
+	if aim.is_finite() and not aim.is_zero_approx():
+		p.aim = aim.normalized()
+	else:
+		return
+	if state.phase != "fight" or p.sidearm_reload > 0.0 or soldier.cooldown > 0.0 or not controls.get("fire", false):
+		return
+	p.sidearm_mag -= 1
+	soldier.cooldown = 60.0 / spec.rpm
+	var direction: Vector2 = p.aim.rotated(_rng.randf_range(-spec.spread, spec.spread))
+	var hits := {}
+	var arm_hits := {}
+	var end := _shot_ray(p.pos, direction, spec.reach, spec.pierce, spec.damage, hits, arm_hits, id)
+	events.append({"type": "shot", "id": id, "pos": p.pos, "ends": [end], "weapon_stage": 0, "sidearm": true,
+		"gold": false, "cosmic": false, "fury": false, "radial_ends": [], "perk_ends": []})
+	for eid: int in arm_hits:
+		_damage_arm(id, eid, arm_hits[eid])
+	for eid: int in hits:
+		_damage_enemy(id, eid, hits[eid])
+
 func _regenerate(p: Dictionary, soldier: Dictionary, dt: float) -> void:
 	var remaining_delay: float = p.regen_delay
 	p.regen_delay = maxf(0.0, remaining_delay - dt)
-	var limit := floori(p.max_hp * 0.5)
+	var limit := floori(p.max_hp * Economy.regen_limit(state))
 	p.regenerating = p.regen_delay <= 0.0 and p.hp < limit
 	if not p.regenerating:
 		soldier.regen = 0.0
@@ -405,6 +494,9 @@ func _gold_modifiers(p: Dictionary) -> Dictionary:
 	return Loot.GOLD_WEAPONS[p.cls] if p.gold and p.weapon_stage == Catalog.FINAL_WEAPON_STAGE else {}
 
 func _sync_weapon(p: Dictionary) -> void:
+	if p.cosmic_weapon_pending and p.weapon_stage == Catalog.FINAL_WEAPON_STAGE:
+		p.gold = true
+		p.cosmic = true
 	var spec := Catalog.weapon_spec(p.cls, p.weapon_stage)
 	var weapon := _gold_modifiers(p)
 	p.weapon_name = spec.weapon
@@ -426,12 +518,10 @@ func _interact(inputs: Dictionary) -> void:
 			continue
 		if not inputs.get(id, {}).get("action", false):
 			continue
-		if Arena.near_weapon_site(p.pos, state.opened):
-			_try_buy_weapon(id)
-		else:
+		if not Economy.interact(self, id):
 			_try_door(id)
 
-func _try_buy_weapon(id: int) -> void:
+func _try_buy_weapon(id: int, annex: int) -> void:
 	var p: Dictionary = state.players[id]
 	if p.life != "alive" or p.grabbed_by != 0:
 		return
@@ -440,8 +530,11 @@ func _try_buy_weapon(id: int) -> void:
 	if next_stage > Catalog.FINAL_WEAPON_STAGE:
 		_notice(id, "Arme au dernier palier")
 		return
-	if next_stage > state.opened.size():
-		_notice(id, "Ouvrez une nouvelle porte pour débloquer ce palier")
+	if not state.opened.has(annex):
+		_notice(id, "Ouvrez l’annexe pour accéder au coffre d’armes")
+		return
+	if p.weapon_annexes.has(annex):
+		_notice(id, "Vous avez déjà utilisé ce coffre d’armes")
 		return
 	var price := Catalog.weapon_cost(next_stage)
 	if p.cash < price:
@@ -449,11 +542,12 @@ func _try_buy_weapon(id: int) -> void:
 		return
 	p.cash -= price
 	p.weapon_stage = next_stage
+	p.weapon_annexes[annex] = true
 	_sync_weapon(p)
 	p.mag = p.mag_size
 	p.reload = 0.0
 	_soldiers[id].cooldown = 0.0
-	events.append({"type": "weapon_purchase", "id": id, "stage": next_stage})
+	events.append({"type": "weapon_purchase", "id": id, "stage": next_stage, "annex": annex})
 
 func _try_door(id: int) -> void:
 	var p: Dictionary = state.players[id]
@@ -513,7 +607,7 @@ func _fire(id: int, p: Dictionary, spec: Dictionary, last_bullet := false) -> vo
 	var multiplier: float = (1.0 + Loot.DAMAGE_PER_LEVEL * (p.damage_up + p.up[Catalog.WEAPON_DAMAGE])) * weapon.get("damage", 1.0)
 	if state.opened.has(4):
 		multiplier *= 1.15
-	var damage := roundi(spec.damage * multiplier)
+	var damage := roundi(spec.damage * multiplier * Economy.damage_multiplier(p))
 	var shot_damage := roundi(damage * (1.0 + 0.50 * Perks.level(p, "last_round"))) if last_bullet else damage
 	var pierce: int = spec.pierce + p.up[2] + weapon.get("pierce", 0)
 	var pellets: int = spec.pellets + weapon.get("pellets", 0)
@@ -727,19 +821,21 @@ func _shot_ray(origin: Vector2, direction: Vector2, reach: float, pierce: int, d
 		ghost = Perks.level(shooter_perks, "ghost_shooter") > 0
 		predator = Perks.level(shooter_perks, "predator") > 0
 	var pierced := {}
-	var remaining := piercing + int(ghost)
 	for j in targets.size():
 		var eid: int = targets[j][1]
 		var arm: bool = targets[j][2]
 		var dealt := damage
-		if j > pierce:
-			if remaining == 0:
-				break
-			if arm or pierced.has(eid):
+		if j > pierce and not arm:
+			if pierced.has(eid):
 				continue
-			remaining -= 1
-			if ghost:
+			if piercing > 0:
+				piercing -= 1
+			elif ghost:
+				ghost = false
 				dealt = roundi(dealt * 0.7)
+			else:
+				distance = targets[j][0]
+				break
 		var enemy: Dictionary = state.enemies[eid]
 		if not arm and predator and enemy.hp < enemy.max_hp * 0.30:
 			dealt = roundi(dealt * 1.15)
@@ -747,18 +843,18 @@ func _shot_ray(origin: Vector2, direction: Vector2, reach: float, pierce: int, d
 		damage_by_target[eid] = damage_by_target.get(eid, 0) + dealt
 		if not arm:
 			pierced[eid] = true
-		if j >= pierce and remaining == 0:
+		if j >= pierce and (arm or (piercing == 0 and not ghost)):
 			distance = targets[j][0]
 			break
 	return origin + direction * distance
 
 func _arm_start(e: Dictionary) -> Vector2:
-	var side := Vector2(-e.aim.y, e.aim.x)
-	return e.pos + side * (-0.48 if e.capture_arm == 0 else 0.48)
+	var side := Vector2(e.aim.y, -e.aim.x)
+	return e.pos + side * (-1.158 if e.capture_arm == 0 else 1.158) - e.aim * 0.042
 
 func _arm_hit_distance(origin: Vector2, direction: Vector2, reach: float, e: Dictionary) -> float:
-	var start := _arm_start(e)
-	var end: Vector2 = state.players[e.capture_target].pos
+	var start: Vector2 = e.arm_base
+	var end: Vector2 = e.arm_tip
 	if origin.distance_squared_to(Geometry2D.get_closest_point_to_segment(origin, start, end)) <= RACLURE_ARM_RADIUS * RACLURE_ARM_RADIUS:
 		return 0.0
 	var best := minf(_body_hit_distance(start - origin, direction, RACLURE_ARM_RADIUS), _body_hit_distance(end - origin, direction, RACLURE_ARM_RADIUS))
@@ -774,7 +870,7 @@ func _damage_arm(id: int, eid: int, damage: int) -> void:
 	var arm: int = e.capture_arm
 	if arm < 0:
 		return
-	var pos := _arm_start(e).lerp(state.players[e.capture_target].pos, 0.5)
+	var pos: Vector2 = e.arm_base.lerp(e.arm_tip, 0.5)
 	e.arm_hp[arm] = maxi(0, e.arm_hp[arm] - damage)
 	events.append({"type": "hit", "id": id, "pos": pos, "damage": damage, "bleeding": false})
 	if e.arm_hp[arm] == 0:
@@ -822,7 +918,9 @@ func _kill(killer: int, eid: int, enemy: Dictionary, credit_bonus := 0) -> void:
 			if foe.kind == "elite":
 				squad_defeated = false
 				break
-	if enemy.kind in LARGE_ENEMIES or squad_defeated:
+	if enemy.kind in PERSONAL_CHEST_ENEMIES:
+		_drop_chest(enemy.pos, false, "personal")
+	elif enemy.kind in LARGE_ENEMIES or squad_defeated:
 		_drop_chest(enemy.pos, false, "team", Loot.roll_rarity(_rng, "epic"))
 	elif enemy.kind in ["zombie", "runner", "dog"] and _rng.randf() < Loot.CHEST_DROP_CHANCE:
 		_drop_chest(enemy.pos)
@@ -977,9 +1075,8 @@ func _apply_chest_reward(p: Dictionary, rarity: String, reward: String) -> Strin
 		p[item.level] += 1
 	if item.get("active", false) or reward == "roll":
 		Cosmiques.acquire(p, reward)
-	if rarity == "cosmic" and p.weapon_stage == Catalog.FINAL_WEAPON_STAGE:
-		p.gold = true
-		p.cosmic = true
+	if rarity == "cosmic":
+		p.cosmic_weapon_pending = true
 		_sync_weapon(p)
 	if reward in ["rear_shot", "double_shot"]:
 		p[reward] = true
@@ -997,7 +1094,7 @@ func _apply_chest_reward(p: Dictionary, rarity: String, reward: String) -> Strin
 	elif reward == "fast_revive":
 		p.revive_seconds = FAST_REVIVE_SECONDS
 	elif reward == "combat_medic":
-		p.revive_seconds = minf(p.revive_seconds, 7.0)
+		p.revive_seconds = minf(p.revive_seconds, MEDIC_REVIVE_SECONDS)
 	elif reward == "decoy":
 		p.decoy_refill_wave = state.wave + DECOY_REFILL_INTERVAL
 	if item.has("damage"):
@@ -1060,6 +1157,9 @@ func _revive(id: int, reviver: int, fraction := 0.5) -> void:
 	p.bleedout = 0.0
 	p.hp = floori(p.max_hp * fraction)
 	p.perk_state.erase("second_chance_at")
+	p.down_sidearm = false
+	p.sidearm_mag = 0
+	p.sidearm_reload = 0.0
 	p.regen_delay = 0.0
 	p.shield = 2.0
 	events.append({"type": "revive", "id": id, "by": reviver, "pos": p.pos})
@@ -1094,7 +1194,7 @@ func _wendigo_sites() -> Array[Dictionary]:
 	var sites: Array[Dictionary] = []
 	var start := _nearest_free(_boss_grid, Arena.STARTS[0])
 	for point: Dictionary in Arena.SPAWNS:
-		if point.room != 0 and not state.opened.has(point.room):
+		if not Arena.room_is_open(point.room, state.opened):
 			continue
 		var cell := Vector2i((point.pos / CELL).round())
 		if not _boss_grid.is_point_solid(cell) and not _boss_grid.get_id_path(start, cell).is_empty():
@@ -1128,34 +1228,17 @@ func _separate_players(alive: Array) -> void:
 		chosen.append(p.pos)
 		chosen_rooms.append(site.room)
 
-func _spawn(kind: String, alive: Array) -> void:
-	var pos := Vector2.ZERO
-	var best := -INF
-	# Prefer varied spawn sites in the active rooms, away from players and
-	# preferably not so far that the last kill requires crossing the map.
-	var sites: Array = _wendigo_sites() if kind == "wendigo" else Arena.SPAWNS
-	for point: Dictionary in sites:
-		if point.room != 0 and not state.opened.has(point.room):
-			continue
-		var distance := INF
-		for p: Dictionary in alive:
-			distance = minf(distance, point.pos.distance_to(p.pos))
-		var score := _rng.randf_range(0, 7) - absf(distance - 14) * 0.35
-		if distance < 8:
-			score -= (8 - distance) * 5
-		for other: Dictionary in state.enemies.values():
-			if other.pos.distance_squared_to(point.pos) < 2.25:
-				score -= 10
-		if score > best:
-			pos = point.pos
-			best = score
+func _spawn(kind: String, alive: Array, spawn_pos := Vector2.INF, escort := 0) -> void:
+	var pos := _spawn_site(kind, alive) if spawn_pos == Vector2.INF else spawn_pos
 	var level: int = state.wave - 1
 	var squad_scale: float = 1.0 + 0.68 * (state.players.size() - 1)
 	var health := 63 + 15 * level + roundi(pow(level, 1.25))
 	var speed := minf(5.5, 3.15 + level * 0.16) * _rng.randf_range(0.86, 1.20)
 	var damage := 15 + mini(15, level)
+	var late_waves := maxi(0, level - 8)
 	var scale := 1.0
 	var radius := 0.47
+	var collision_radius := BOSS_RADIUS if kind in LARGE_ENEMIES else MOB_RADIUS
 	var variant := ""
 	match kind:
 		"zombie":
@@ -1164,6 +1247,34 @@ func _spawn(kind: String, alive: Array) -> void:
 				variant = "blocker"
 			elif roll < 0.22:
 				variant = "wrapped"
+		"big_brother":
+			health = roundi(health * 2.8 + 50)
+			speed *= 0.84
+			damage += 11
+			radius = 0.74
+			collision_radius = 0.57
+			scale = 1.65
+		"draugr":
+			health = roundi((540 + 52 * level) * squad_scale)
+			speed = minf(6.7, 4.1 + level * 0.13)
+			damage += 22
+			radius = 0.66
+			collision_radius = 0.51
+			scale = 1.32
+		"white_lady":
+			health = roundi((410 + 61 * level) * squad_scale)
+			speed = minf(7.7, 4.4 + level * 0.16)
+			damage += 20
+			radius = 0.60
+			collision_radius = 0.45
+			scale = 1.24
+		"little_lady":
+			health = 46 + 10 * level
+			speed = minf(8.0, 5.3 + level * 0.14)
+			damage = 10 + mini(14, level)
+			radius = 0.36
+			collision_radius = 0.30
+			scale = 0.62
 		"dog":
 			health = 38 + 9 * level
 			speed = minf(6.7, 4.9 + level * 0.1)
@@ -1180,7 +1291,7 @@ func _spawn(kind: String, alive: Array) -> void:
 			radius = 0.88
 		"wendigo":
 			health = roundi((3000 + 415 * level + 31 * level * level) * squad_scale)
-			speed = minf(6.7, 4.65 + level * 0.12)
+			speed = 7.7 * Catalog.BASE_SPEED_FACTOR
 			damage = 33 + mini(35, level)
 			radius = 0.94
 		"symbiote":
@@ -1192,13 +1303,22 @@ func _spawn(kind: String, alive: Array) -> void:
 		"raclure":
 			health = roundi((1450 + 205 * state.wave + 6 * level * level) * squad_scale)
 			speed = minf(3.45, 2.55 + level * 0.055)
-			radius = 0.84
+			radius = 1.26
+			collision_radius = 0.92
+			scale = 5.0
 		"elite":
 			health = roundi((195 + state.wave * 23) * (1.0 + 0.18 * (state.players.size() - 1)))
 			speed = minf(4.5, 3.2 + level * 0.07)
 			damage = 26 + mini(14, level)
+	if kind in LARGE_ENEMIES or kind == "elite":
+		health = roundi(health * 1.35)
+		damage = roundi(damage * 1.12)
+	health += roundi(pow(late_waves, 1.24) * (12.0 if kind in LARGE_ENEMIES else 6.0))
+	speed *= 1.0 + minf(0.25, late_waves * 0.014)
+	damage += mini(28, late_waves)
 	_serial += 1
-	state.enemies[_serial] = {
+	var eid := _serial
+	state.enemies[eid] = {
 		"kind": kind, "pos": pos, "aim": pos.direction_to(alive[0].pos),
 		"hp": health, "max_hp": health, "hurt": 0.0, "windup": 0.0, "windup_target": pos, "fire_reach": 0.0,
 		"radius": radius, "scale": scale, "absorbed": 0, "hidden": false, "variant": variant,
@@ -1208,7 +1328,7 @@ func _spawn(kind: String, alive: Array) -> void:
 	_brains[_serial] = {
 		"speed": speed, "base_speed": speed, "damage": damage, "route": 0.0,
 		"attack": _rng.randf_range(0.25, 1.10) if kind == "elite" else 0.0,
-		"waypoint": pos, "radius": BOSS_RADIUS if kind in LARGE_ENEMIES else MOB_RADIUS,
+		"waypoint": pos, "radius": collision_radius, "escort": escort,
 		"bleed_time": 0.0, "bleed_elapsed": 0.0, "bleed_damage": 0, "bleed_owner": 0,
 		"feed_timer": 0.0, "food": 0, "infest_attack": 0.0, "age": 0.0, "aggro_boss": 0
 	}
@@ -1226,10 +1346,40 @@ func _spawn(kind: String, alive: Array) -> void:
 		var raclure: Dictionary = state.enemies[_serial]
 		raclure.capture_target = 0
 		raclure.capture_arm = -1
+		raclure.arm_base = pos
+		raclure.arm_tip = pos
+		raclure.arm_progress = 0.0
 		raclure.arm_hp = [arm_health, arm_health]
 		raclure.arm_max_hp = [arm_health, arm_health]
 		_brains[_serial].next_arm = 0
 		_brains[_serial].capture_time = 0.0
+
+	elif kind == "white_lady":
+		for index in WHITE_LADY_ESCORT:
+			var offset := Vector2.from_angle(index * TAU / WHITE_LADY_ESCORT) * 1.25
+			_spawn("little_lady", alive, _slide(pos, offset, MOB_RADIUS), eid)
+
+func _spawn_site(kind: String, alive: Array) -> Vector2:
+	var pos: Vector2 = Arena.STARTS[0]
+	var best := -INF
+	var sites: Array = _wendigo_sites() if kind == "wendigo" else Arena.SPAWNS
+	var enemies: Array = state.enemies.values()
+	for point: Dictionary in sites:
+		if not Arena.room_is_open(point.room, state.opened):
+			continue
+		var distance := INF
+		for p: Dictionary in alive:
+			distance = minf(distance, point.pos.distance_to(p.pos))
+		var score := _rng.randf_range(0, 7) - absf(distance - 14) * 0.35
+		if distance < 8:
+			score -= (8 - distance) * 5
+		for other: Dictionary in enemies:
+			if other.pos.distance_squared_to(point.pos) < 2.25:
+				score -= 10
+		if score > best:
+			pos = point.pos
+			best = score
+	return pos
 
 func _step_enemies(alive: Array, dt: float) -> void:
 	for eid: int in state.enemies.keys():
@@ -1240,8 +1390,7 @@ func _step_enemies(alive: Array, dt: float) -> void:
 		if state.enemies.has(eid) and state.enemies[eid].kind == "symbiote":
 			_feed_symbiote(eid, alive, dt)
 	var ids: Array = state.enemies.keys()
-	var pushes := PackedVector2Array()
-	pushes.resize(ids.size())
+	var pushes := _horde_separation(ids)
 	var decoys: Array = state.throwables.values().filter(func(item): return item.kind == "decoy" and item.armed)
 	for i in ids.size():
 		var e: Dictionary = state.enemies[ids[i]]
@@ -1258,16 +1407,6 @@ func _step_enemies(alive: Array, dt: float) -> void:
 			ai.age += dt
 			var pace := 0.16 if e.kind == "runner" else 0.10
 			ai.speed = ai.base_speed * (1.0 + pace * sin(ai.pace_phase + ai.age * ai.pace_frequency))
-		# Each pair contributes opposite separation velocities exactly once.
-		for j in range(i + 1, ids.size()):
-			var offset: Vector2 = e.pos - state.enemies[ids[j]].pos
-			var spread: float = ai.radius + _brains[ids[j]].radius + 0.08
-			if offset.length_squared() >= spread * spread:
-				continue
-			var overlap := spread - offset.length()
-			var push := (offset.normalized() if offset != Vector2.ZERO else Vector2.RIGHT) * overlap * 7.0
-			pushes[i] += push
-			pushes[j] -= push
 		var aggro_target := 0
 		if ai.aggro_boss != 0:
 			aggro_target = state.enemies.get(ai.aggro_boss, {}).get("capture_target", 0)
@@ -1277,6 +1416,13 @@ func _step_enemies(alive: Array, dt: float) -> void:
 			var lure := _nearest_decoy(e.pos, decoys, e.kind == "dog")
 			if not lure.is_empty():
 				_chase_point(e, ai, lure.pos, pushes[i], dt, _grid, 1.0)
+				continue
+		if ai.escort != 0 and state.enemies.has(ai.escort):
+			var leader: Dictionary = state.enemies[ai.escort]
+			var formation := Vector2.from_angle(float(ids[i] % WHITE_LADY_ESCORT) * TAU / WHITE_LADY_ESCORT)
+			var destination := _slide(leader.pos, formation.rotated(leader.aim.angle()) * 1.45, ai.radius)
+			if not alive.any(func(p): return e.pos.distance_squared_to(p.pos) < 4.0):
+				_chase_point(e, ai, destination, pushes[i], dt, _grid, 0.25)
 				continue
 		if e.kind == "symbiote" and e.windup <= 0.0 and state.enemies.has(ai.food):
 			_chase_point(e, ai, state.enemies[ai.food].pos, pushes[i], dt, _symbiote_grid, 0.0)
@@ -1303,11 +1449,43 @@ func _step_enemies(alive: Array, dt: float) -> void:
 			continue
 		_hunt(e, ai, target, alive, nearest, pushes[i], dt)
 
+func _horde_separation(ids: Array) -> PackedVector2Array:
+	var pushes := PackedVector2Array()
+	pushes.resize(ids.size())
+	var cells := {}
+	var locations: Array[Vector2i] = []
+	for index in ids.size():
+		var p: Vector2 = state.enemies[ids[index]].pos
+		var cell := Vector2i((p / HORDE_CELL).floor())
+		locations.append(cell)
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(index)
+	for index in ids.size():
+		var e: Dictionary = state.enemies[ids[index]]
+		if not _is_boss(e) and (state.freeze > 0.0 or e.get("electric_until", 0.0) > state.time):
+			continue
+		var radius: float = _brains[ids[index]].radius
+		for x in range(-1, 2):
+			for y in range(-1, 2):
+				for neighbor: int in cells.get(locations[index] + Vector2i(x, y), []):
+					if neighbor <= index:
+						continue
+					var offset: Vector2 = e.pos - state.enemies[ids[neighbor]].pos
+					var spread: float = radius + _brains[ids[neighbor]].radius + 0.08
+					if offset.length_squared() >= spread * spread:
+						continue
+					var overlap := spread - offset.length()
+					var push := (offset.normalized() if offset != Vector2.ZERO else Vector2.RIGHT) * overlap * 7.0
+					pushes[index] += push
+					pushes[neighbor] -= push
+	return pushes
+
 func _is_boss(e: Dictionary) -> bool:
-	return e.kind in LARGE_ENEMIES or e.kind == "elite"
+	return e.kind in LARGE_ENEMIES or e.kind in PERSONAL_CHEST_ENEMIES or e.kind == "elite"
 
 func _enemy_slow(e: Dictionary) -> float:
-	return minf(Perks.slow_factor(e, state.time), Cosmiques.slow_factor(e, state.time))
+	return 1.0 if _is_boss(e) else minf(Perks.slow_factor(e, state.time), Cosmiques.slow_factor(e, state.time))
 
 func _step_burn(eid: int) -> void:
 	var e: Dictionary = state.enemies[eid]
@@ -1427,7 +1605,7 @@ func _hunt(e: Dictionary, ai: Dictionary, target: Dictionary, alive: Array, dist
 		return
 	var boss: bool = e.kind in LARGE_ENEMIES
 	var direction: Vector2 = e.pos.direction_to(target.pos)
-	var melee_range := 3.15 if boss else 1.06
+	var melee_range := 3.15 if boss else maxf(1.06, ai.radius + PLAYER_RADIUS + 0.20)
 	if e.kind == "symbiote":
 		melee_range += e.absorbed * 0.28
 	var can_reach := _near(e.pos, target.pos, melee_range, 0.95)
@@ -1472,6 +1650,9 @@ func _hunt_raclure(eid: int, e: Dictionary, ai: Dictionary, target: Dictionary, 
 			_release_capture(eid, e)
 			return
 		ai.capture_time += dt
+		e.arm_base = _arm_start(e)
+		e.arm_progress = minf(1.0, ai.capture_time / RACLURE_ARM_EXTENSION)
+		e.arm_tip = e.arm_base.lerp(prisoner.pos, e.arm_progress)
 		if ai.capture_time >= RACLURE_SOLO_ESCAPE:
 			var free_ally := alive.any(func(p): return p.hp > 0 and p.grabbed_by == 0)
 			if not free_ally:
@@ -1481,7 +1662,7 @@ func _hunt_raclure(eid: int, e: Dictionary, ai: Dictionary, target: Dictionary, 
 	var arm: int = ai.next_arm
 	if e.arm_hp[arm] <= 0:
 		arm = 1 - arm
-	if e.arm_hp[arm] > 0 and ai.attack <= 0.0 and target.grabbed_by == 0 and target.roll_time <= 0.0 and _near(e.pos, target.pos, RACLURE_REACH, 0.95):
+	if e.arm_hp[arm] > 0 and ai.attack <= 0.0 and target.grabbed_by == 0 and target.roll_time <= 0.0 and not Economy.is_protected(state, target.pos) and _near(e.pos, target.pos, RACLURE_REACH, 0.95):
 		var target_id: int = state.players.find_key(target)
 		e.capture_target = target_id
 		e.capture_arm = arm
@@ -1494,6 +1675,9 @@ func _hunt_raclure(eid: int, e: Dictionary, ai: Dictionary, target: Dictionary, 
 		var direction: Vector2 = e.pos.direction_to(target.pos)
 		if direction != Vector2.ZERO:
 			e.aim = direction
+		e.arm_base = _arm_start(e)
+		e.arm_tip = e.arm_base
+		e.arm_progress = 0.0
 		for other_id: int in state.enemies:
 			var other: Dictionary = state.enemies[other_id]
 			if other.kind in ["zombie", "runner"] and e.pos.distance_squared_to(other.pos) <= RACLURE_CRY_RANGE * RACLURE_CRY_RANGE:
@@ -1501,11 +1685,11 @@ func _hunt_raclure(eid: int, e: Dictionary, ai: Dictionary, target: Dictionary, 
 				_brains[other_id].route = 0.0
 		events.append({"type": "raclure_grab", "id": eid, "target": target_id, "arm": arm, "pos": e.pos})
 		return
-	if ai.attack <= 0.0 and _near(e.pos, target.pos, 1.32, 0.95):
+	if ai.attack <= 0.0 and _near(e.pos, target.pos, 1.65, 0.95):
 		_hurt(target, 24 + mini(24, state.wave))
 		e.melee_time = 0.32
 		ai.attack = 1.25
-	_chase_point(e, ai, target.pos, push, dt, _boss_grid, 1.05)
+	_chase_point(e, ai, target.pos, push, dt, _raclure_grid, 1.05)
 
 func _release_player(id: int) -> void:
 	var player: Dictionary = state.players.get(id, {})
@@ -1521,6 +1705,8 @@ func _release_capture(eid: int, e: Dictionary) -> void:
 		state.players[target_id].grabbed_by = 0
 	e.capture_target = 0
 	e.capture_arm = -1
+	e.arm_progress = 0.0
+	e.arm_tip = e.arm_base
 	_brains[eid].attack = 4.5
 	for ai: Dictionary in _brains.values():
 		if ai.aggro_boss == eid:
@@ -1559,7 +1745,7 @@ func _hunt_wendigo(e: Dictionary, ai: Dictionary, nearest: Dictionary, alive: Ar
 		ai.route = 0.0
 	var direction: Vector2 = e.pos.direction_to(target.pos)
 	var step: float = _cast(e.pos, direction, WENDIGO_DASH_RANGE, ai.radius - 0.001)
-	if ai.attack <= 0.0 and step >= 2.0 and not direction.is_zero_approx() and _near(e.pos, target.pos, WENDIGO_DASH_RANGE, 1.15):
+	if ai.attack <= 0.0 and step >= 2.0 and not direction.is_zero_approx() and not Economy.is_protected(state, target.pos) and _near(e.pos, target.pos, WENDIGO_DASH_RANGE, 1.15):
 		if step + ai.radius >= e.pos.distance_to(target.pos):
 			e.aim = direction
 			e.windup = WENDIGO_DASH_WINDUP
@@ -1570,6 +1756,7 @@ func _hunt_wendigo(e: Dictionary, ai: Dictionary, nearest: Dictionary, alive: Ar
 	if ai.contact <= 0.0 and _near(e.pos, target.pos, 1.45, 1.15):
 		_wendigo_knockback(e, target, ai.damage, 2.15)
 		ai.contact = 0.92
+	ai.speed = maxf(ai.base_speed, _player_move_speed(target))
 	_chase_point(e, ai, target.pos, push, dt, _boss_grid, 0.95)
 
 func _step_wendigo_dash(e: Dictionary, ai: Dictionary, dt: float) -> void:
@@ -1588,7 +1775,7 @@ func _step_wendigo_dash(e: Dictionary, ai: Dictionary, dt: float) -> void:
 			_wendigo_knockback(e, p, ai.damage + 10, 4.0, closest)
 
 func _wendigo_knockback(e: Dictionary, p: Dictionary, damage: int, force: float, origin := Vector2.INF) -> void:
-	if p.roll_time > 0.0:
+	if p.roll_time > 0.0 or Economy.is_protected(state, p.pos):
 		return
 	var source: Vector2 = e.pos if origin == Vector2.INF else origin
 	var direction := source.direction_to(p.pos)
@@ -1646,7 +1833,7 @@ func _elite_shot(e: Dictionary, alive: Array, damage: int) -> void:
 		_hurt(struck, damage)
 
 func _hurt(p: Dictionary, damage: int) -> void:
-	if p.hp <= 0 or p.shield > 0 or p.hurt > 0 or p.roll_time > 0.0:
+	if p.hp <= 0 or p.shield > 0 or p.hurt > 0 or p.roll_time > 0.0 or Economy.is_protected(state, p.pos):
 		return
 	if p.perk_state.get("armor_ready", INF) <= state.time:
 		p.perk_state.armor_ready = state.time + Perks.ARMOR_PERIOD
@@ -1671,6 +1858,11 @@ func _hurt(p: Dictionary, damage: int) -> void:
 	if p.hp == 0:
 		_release_player(id)
 		p.life = "down"
+		p.down_sidearm = Perks.level(p, "down_sidearm") > 0
+		if p.down_sidearm:
+			p.sidearm_mag = Catalog.weapon_spec(p.cls, 0).mag
+			p.sidearm_reload = 0.0
+			_soldiers[id].cooldown = 0.0
 		p.bleedout = DOWN_SECONDS
 		p.revive = 0.0
 		p.reviver = 0
@@ -1685,6 +1877,7 @@ func _rebuild_geometry() -> void:
 	_solids = Arena.obstacles(state.opened, state.armory_pos)
 	_grid = _make_grid(Arena.BOUNDS, MOB_RADIUS)
 	_boss_grid = _make_grid(Arena.BOUNDS, BOSS_RADIUS)
+	_raclure_grid = _make_grid(Arena.BOUNDS, 0.92)
 	_symbiote_grid = _make_grid(Arena.BOUNDS, SYMBIOTE_BODY_RADIUS)
 	for brain: Dictionary in _brains.values():
 		brain.route = 0.0

@@ -183,12 +183,17 @@ func _draw():
 			_ring(point,reach,Color("ff6759"),2.4)
 			_ring(point,reach*clampf(progress,.025,1.0),Color("ff5f4599"),4.3)
 		if data.kind == "raclure" and data.get("capture_target", 0) in heroes:
-			var victim: Vector2 = heroes[data.capture_target].root_pos
-			var center := _at(at.lerp(victim, .56), 1.73)
+			var rig = mobs[id].bestiary
 			var arm: int = data.capture_arm
-			if arm >= 0:
-				slab(center.x-21,center.y,42,5,INK)
-				slab(center.x-20,center.y+1,40.0*data.arm_hp[arm]/data.arm_max_hp[arm],3,RED)
+			if arm >= 0 and rig.arm_hit_from.is_finite() and rig.arm_hit_to.is_finite():
+				var from := camera.unproject_position(rig.arm_hit_from)
+				var to := camera.unproject_position(rig.arm_hit_to)
+				var direction := from.direction_to(to)
+				var meter := from.lerp(to, .54) + direction.orthogonal() * 7.0
+				var half := direction * minf(21.0, from.distance_to(to) * .24)
+				var health: float = float(data.arm_hp[arm]) / data.arm_max_hp[arm]
+				draw_line(meter - half, meter + half, INK, 5.0, true)
+				draw_line(meter - half, (meter - half).lerp(meter + half, health), RED, 2.7, true)
 		if data.hp<data.max_hp and data.kind not in HEAVIES:
 			var p := _at(at,1.67 if data.kind=="dog" else 2.45)
 			slab(p.x-13,p.y-2,26,4,INK)

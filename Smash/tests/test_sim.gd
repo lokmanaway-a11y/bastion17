@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_test_bosses()
 	_test_raclure()
 	_test_enemy_variants()
+	_test_special_horde()
 	_test_roll()
 	_test_elites()
 	_test_round()
@@ -56,7 +57,7 @@ func _test_schedule() -> void:
 	var boss_order: Array = []
 	for wave in range(1, 200):
 		_expect(sim.state.wave == wave and sim.state.phase == "break", "Préparation")
-		_expect(sim.state.timer == (2.0 if wave == 1 else 10.0), "Dix secondes entre les manches")
+		_expect(is_equal_approx(sim.state.timer, lerpf(5.0, 8.0, clampf(float(wave - 1) / 9.0, 0.0, 1.0))), "Pause progressive de cinq à huit secondes")
 		if sim.state.boss:
 			_expect(wave - last_boss in [4, 5, 6], "Intervalle de boss")
 			last_boss = wave
@@ -70,7 +71,7 @@ func _test_schedule() -> void:
 			last_elite_boss = bosses
 		if sim.state.dogs:
 			_expect(wave - last_dogs >= 2 and sim._next_dogs - wave in range(2, 9), "Intervalle de meutes")
-			var count: int = sim.state.left - sim._pending.count(sim.state.boss_kind)
+			var count: int = sim._pending.size() - sim._pending.count(sim.state.boss_kind) - sim._pending.count("draugr") - sim._pending.count("white_lady")
 			var expected := 0 if sim.state.boss_kind == "symbiote" else count
 			_expect(sim._pending.count("dog") == expected, "Le Symbiote dispose de zombies à absorber")
 			last_dogs = wave
@@ -142,6 +143,9 @@ func _test_weapons() -> void:
 			_expect(p.weapon_stage == stage and p.weapon_name == weapon.weapon and not names.has(weapon.weapon),
 				"Arme distincte achetée au palier %d" % stage)
 			_expect(p.cash == cash_before - Catalog.weapon_cost(stage), "Prix de la nouvelle arme")
+			sim._step_player(1, {}, DT)
+			sim._interact({1: {"action": true}})
+			_expect(p.weapon_stage == stage and p.cash == cash_before - Catalog.weapon_cost(stage), "Un achat par annexe et par joueur")
 			names.append(p.weapon_name)
 			var reload_perk := 0.75 if stage >= 2 else 1.0
 			_expect(p.mag == weapon.mag and is_equal_approx(p.reload_time, weapon.reload * Catalog.RELOAD_FACTOR * reload_perk),
@@ -278,16 +282,16 @@ func _test_team() -> void:
 	var remaining: float = q.bleedout
 	for i in 120:
 		sim.step(DT, action)
-	_expect(q.reviver == 1 and p.reviving == 19 and is_equal_approx(q.revive, 0.2), "E maintenu réanime")
+	_expect(q.reviver == 1 and p.reviving == 19 and is_equal_approx(q.revive, 2.0 / 7.0), "E maintenu réanime")
 	_expect(q.bleedout == remaining, "Chronomètre gelé pendant le soin")
 	sim.step(DT, {})
 	_expect(q.revive == 0.0 and q.reviver == 0 and q.bleedout < remaining, "Interrompre E relance le décompte")
 	sim._prepare_wave()
 	_expect(q.life == "down" and q.hp == 0, "Transition sans réanimation automatique")
 	sim.state.timer = 25.0
-	for i in 599:
+	for i in 419:
 		sim.step(DT, action)
-	_expect(q.life == "down", "La réanimation demande dix secondes")
+	_expect(q.life == "down", "La réanimation demande sept secondes")
 	sim.step(DT, action)
 	_expect(q.hp == 50 and q.shield > 0 and q.up == [1, 2, 0, 0, 0, 0, 0] and q.rear_shot, "Réanimation conserve la progression")
 	_expect(sim.events.back().type == "revive" and sim.events.back().by == 1, "Événement de réanimation")
@@ -441,7 +445,7 @@ func _test_cosmic() -> void:
 		_expect(absf(outcomes[rarity] / 1000.0 - Loot.RARITIES[rarity].weight) < 0.5,
 			"Poids configuré sur 100 000 tirages pour " + rarity)
 	_expect(Loot.RARITIES.cosmic.weight == 5, "Taux cosmique de 5 %")
-	_expect(Loot.CHEST_DROP_CHANCE == 0.02, "Zombies et chiens laissent un coffre dans 2 % des cas")
+	_expect(Loot.CHEST_DROP_CHANCE == 0.01, "Zombies et chiens laissent un coffre dans 1 % des cas")
 	var boss_rarities := {}
 	for i in 400:
 		boss_rarities[Loot.roll_rarity(rng, "epic")] = true
@@ -459,8 +463,8 @@ func _test_cosmic() -> void:
 			"L'arme en or exige le dernier palier " + spec.weapon)
 		p.weapon_stage = Catalog.FINAL_WEAPON_STAGE
 		sim._sync_weapon(p)
-		_expect(Loot.reward_is_available("gold_weapon", [p]) and p.up.all(func(level): return level == 0),
-			"Le dernier palier suffit pour obtenir l'arme en or")
+		_expect(p.gold and not Loot.reward_is_available("gold_weapon", [p]) and p.up.all(func(level): return level == 0),
+			"Le bonus cosmique transforme l’arme dès le dernier palier")
 		sim._apply_chest_reward(p, "legendary", "gold_weapon")
 		var modifiers: Dictionary = Loot.GOLD_WEAPONS[cls]
 		_expect(p.gold and not p.roll_unlocked and p.mag_size == spec.mag + modifiers.get("mag", 0), "Profil de l'arme en or " + spec.weapon)
@@ -470,7 +474,7 @@ func _test_cosmic() -> void:
 		sim._prepare_wave()
 		sim._prepare_wave()
 		_expect(not p.rear_shot and not p.double_shot, "Le tir arrière et le tir double s'obtiennent par coffre " + spec.weapon)
-		sim._apply_chest_reward(p, "epic", "rear_shot")
+		sim._apply_chest_reward(p, "legendary", "rear_shot")
 		sim._apply_chest_reward(p, "legendary", "double_shot")
 		sim.state.phase = "fight"
 		sim._step_player(1, {"aim": Vector2.RIGHT, "fire": true}, DT)
@@ -479,16 +483,16 @@ func _test_cosmic() -> void:
 		_expect(p.mag == p.mag_size - 1, "Les tirs bonus n'utilisent qu'une munition")
 		_expect(is_equal_approx(sim._soldiers[1].cooldown, 60.0 / (spec.rpm * modifiers.get("rpm", 1.0))),
 			"Cadence d'or " + spec.weapon)
-		for i in Loot.SHOT_MAX_LEVEL:
-			sim._apply_chest_reward(p, "epic", "rear_shot")
+		for i in 3:
+			sim._apply_chest_reward(p, "legendary", "rear_shot")
 			sim._apply_chest_reward(p, "legendary", "double_shot")
-		_expect(p.rear_level == 10 and p.double_level == 10, "Dix niveaux de tirs bonus " + spec.weapon)
+		_expect(p.rear_level == 1 and p.double_level == 1, "Tirs bonus légendaires uniques " + spec.weapon)
 		sim._fire(1, p, spec)
 		_expect(sim.events.back().ends.size() <= Simulation.MAX_WEAPON_RAYS, "Le nombre de rayons est plafonné " + spec.weapon)
 		var reload_time: float = p.reload_time
 		for i in Loot.RELOAD_MAX_LEVEL + 1:
 			sim._apply_chest_reward(p, "common", "reload_up")
-		_expect(p.reload_level == 6 and is_equal_approx(p.reload_time, reload_time * 0.52), "Six niveaux de recharge " + spec.weapon)
+		_expect(p.reload_level == 3 and is_equal_approx(p.reload_time, reload_time * 0.76), "Trois niveaux de recharge " + spec.weapon)
 	var sim := _sim(4)
 	var sniper: Dictionary = sim.state.players[1]
 	sniper.weapon_stage = Catalog.FINAL_WEAPON_STAGE
@@ -688,8 +692,8 @@ func _test_bosses() -> void:
 	sim.state.wave = 50
 	var late_wendigo_id := _spawn_enemy_at(sim, "wendigo", Vector2(-5, 0))
 	var late_wendigo: Dictionary = sim.state.enemies[late_wendigo_id]
-	_expect(late_wendigo.max_hp == 164247 and late_wendigo.hp == late_wendigo.max_hp,
-		"Le Wendigo commence avec 164 247 PV à la manche 50 à deux joueurs")
+	_expect(late_wendigo.max_hp > 220000 and late_wendigo.hp == late_wendigo.max_hp,
+		"Le Wendigo dépasse 220 000 PV à la manche 50 à deux joueurs")
 	sim = _sim()
 	sim.state.wave = 5
 	var p: Dictionary = sim.state.players[1]
@@ -697,7 +701,7 @@ func _test_bosses() -> void:
 	var wendigo: Dictionary = sim.state.enemies[wendigo_id]
 	var old_pos: Vector2 = wendigo.pos
 	sim._step_enemies(sim._living(), DT)
-	_expect(wendigo.max_hp == 5156 and wendigo.hp == wendigo.max_hp, "Le Wendigo commence avec 5 156 PV à la manche 5 en solo")
+	_expect(wendigo.max_hp == 6961 and wendigo.hp == wendigo.max_hp, "Le Wendigo commence avec 6 961 PV à la manche 5 en solo")
 	_expect(wendigo.windup > 0.0 and wendigo.windup_target.x > old_pos.x + 3.0, "Le Wendigo annonce sa charge")
 	p.pos = Vector2(0, -4)
 	sim._step_enemies(sim._living(), 1.0)
@@ -709,6 +713,7 @@ func _test_bosses() -> void:
 	old_pos = wendigo.pos
 	sim._step_enemies(sim._living(), DT)
 	_expect(not wendigo.hidden and wendigo.pos != old_pos, "Le Wendigo reste visible et avance pendant le gel")
+	_expect(sim._brains[wendigo_id].speed >= sim._player_move_speed(p), "Vitesse de poursuite au moins égale à la cible")
 	var hits := {}
 	sim._shot_ray(Vector2.ZERO, Vector2.RIGHT, 15.0, 1, 21, hits)
 	_expect(hits.get(wendigo_id, 0) == 42, "La balle perforante percute deux fois le Wendigo")
@@ -720,7 +725,7 @@ func _test_bosses() -> void:
 	var symbiote_id := _spawn_enemy_at(sim, "symbiote", Vector2(3, 0))
 	var boss: Dictionary = sim.state.enemies[symbiote_id]
 	var original_hp: int = boss.max_hp
-	_expect(original_hp in range(3000, 4000), "Le Symbiote démarre à une difficulté cohérente au début")
+	_expect(original_hp in range(4500, 5000), "Le Symbiote démarre à une difficulté cohérente au début")
 	hits.clear()
 	sim._shot_ray(Vector2.ZERO, Vector2.RIGHT, 15.0, 1, 21, hits)
 	_expect(hits.get(symbiote_id, 0) == 42, "La balle perforante percute deux fois le Symbiote")
@@ -766,7 +771,8 @@ func _test_raclure() -> void:
 	weapon.spread = 0.0
 	weapon.damage = boss.arm_hp[0]
 	ally.pos = Vector2(4, -2)
-	var arm_mid := sim._arm_start(boss).lerp(p.pos, 0.5)
+	sim._step_enemies(sim._living(), Simulation.RACLURE_ARM_EXTENSION)
+	var arm_mid: Vector2 = boss.arm_base.lerp(boss.arm_tip, 0.5)
 	ally.aim = ally.pos.direction_to(arm_mid)
 	sim._fire(19, ally, weapon)
 	_expect(boss.arm_hp[0] == 0 and boss.hp == boss.max_hp and p.grabbed_by == 0, "Le tir allié coupe le bras et libère la victime")
@@ -810,6 +816,40 @@ func _spawn_enemy_at(sim: Simulation, kind: String, pos: Vector2) -> int:
 	sim._spawn(kind, sim._living())
 	sim.state.enemies[sim._serial].pos = pos
 	return sim._serial
+
+func _test_special_horde() -> void:
+	var sim := _sim()
+	sim.start(SQUAD)
+	var player: Dictionary = sim.state.players[1]
+	var ally: Dictionary = sim.state.players[19]
+	var anchor := Vector2(8, 0)
+	for kind in Simulation.PERSONAL_CHEST_ENEMIES:
+		sim._spawn(kind, sim._living(), anchor)
+		var eid: int = sim._serial - (Simulation.WHITE_LADY_ESCORT if kind == "white_lady" else 0)
+		var enemy: Dictionary = sim.state.enemies[eid]
+		_expect(enemy.max_hp > 130 and sim._is_boss(enemy), "Variant résistant « %s »" % kind)
+		if kind == "white_lady":
+			var escort: Array = sim.state.enemies.values().filter(func(child): return child.kind == "little_lady")
+			_expect(escort.size() == Simulation.WHITE_LADY_ESCORT and escort.all(func(child): return child.pos.distance_to(anchor) <= 1.25), "Petites dames à l’arrivée de la Dame Blanche")
+		sim._kill(1, eid, enemy)
+		var chest: Dictionary = sim.state.drops.values().back()
+		_expect(chest.kind == "chest" and chest.scope == "personal" and chest.pos == anchor, "Coffre personnel garanti « %s »" % kind)
+	sim.state.enemies.clear()
+	sim._brains.clear()
+	sim.state.phase = "fight"
+	player.pos = Vector2.ZERO
+	ally.pos = Vector2(-1, 0)
+	sim._apply_chest_reward(player, "epic", "down_sidearm")
+	var pistol := Catalog.weapon_spec(player.cls, 0)
+	var primary_mag: int = player.mag
+	sim._hurt(player, player.max_hp * 2)
+	_expect(player.down_sidearm and player.sidearm_mag == pistol.mag, "Pistolet de départ disponible au sol")
+	sim._step_player(1, {"aim": Vector2.RIGHT, "fire": true, "move": Vector2.UP}, DT)
+	_expect(player.pos == Vector2.ZERO and player.mag == primary_mag and player.sidearm_mag == pistol.mag - 1 and sim.events.back().sidearm, "Tir au sol indépendant de l’arme équipée")
+	sim._revive(1, 19)
+	_expect(not player.down_sidearm and player.perks.has("down_sidearm"), "Pistolet rangé après la réanimation, bonus conservé")
+	sim._die(1)
+	_expect(not player.perks.has("down_sidearm"), "Le bonus au sol disparaît à la mort")
 
 func _test_roll() -> void:
 	var sim := _sim()

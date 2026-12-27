@@ -3,6 +3,7 @@ extends RefCounted
 const Shape = preload("res://art/shapes.gd")
 const Arena = preload("res://game/arena.gd")
 const Soldier = preload("res://art/soldier.gd")
+const Chest = preload("res://art/chest.gd")
 const FONT = preload("res://ui/fonts/BarlowCondensed-Bold.ttf")
 const SURFACES := [Color("343c40"),Color("567c6c"),Color("819cab"),Color("8a7467"),Color("81624d")]
 const COATINGS := [Color("c8a05a"),Color("70d4a3"),Color("c0dfea"),Color("dfa56e"),Color("d98c63")]
@@ -123,31 +124,25 @@ static func build_armory(parent: Node3D) -> Node3D:
 	Shape.glow(armory,Vector3.UP*.027,Vector2(5.2,4.8),Color("5af4beb1"))
 	return armory
 
-static func build_weapon_vendor(parent: Node3D, sector: int) -> Node3D:
-	var vendor := Node3D.new()
-	vendor.name = "WeaponVendor%d" % sector
-	parent.add_child(vendor)
+static func build_weapon_chest(parent: Node3D, sector: int) -> Node3D:
+	var station := Node3D.new()
+	station.name = "WeaponChest%d" % sector
+	parent.add_child(station)
 	var site: Vector2 = Arena.WEAPON_SITES[sector]
-	vendor.position = Vector3(site.x, Arena.ground_height(site), site.y)
+	station.position = Vector3(site.x, Arena.ground_height(site), site.y)
 	var amber := Color("ffc86600")
-	var steel := Color("414852")
-	var frame := Shape.new()
-	frame.box(Vector3(0,.09,0), Vector3(1.16,.16,1.03), steel, .08)
-	frame.box(Vector3(0,.7,0), Vector3(.73,1.21,.69), Color("242b31"), .1)
-	frame.box(Vector3(0,1.22,0), Vector3(.91,.18,.88), amber, .05)
-	frame.box(Vector3(0,1.35,0), Vector3(.69,.10,.65), steel, .03)
-	for direction in [-1, 1]:
-		frame.box(Vector3(direction*.373,.78,0), Vector3(.018,.46,.12), amber, .009)
-		frame.box(Vector3(0,.78,direction*.351), Vector3(.12,.46,.018), amber, .009)
-	frame.place(vendor)
+	var case := Chest.new()
+	case.name = "Case"
+	case.scale = Vector3.ONE * 1.15
+	station.add_child(case)
 	var ring := Shape.new()
 	for quadrant in 4:
 		var angle := quadrant*TAU/4
 		ring.arc(Vector3.UP*.034,1.15,.095,amber,angle+.18,angle+PI*.5-.18,10)
-	ring.place(vendor,false)
-	Shape.glow(vendor, Vector3.UP*.024, Vector2(3.2,3.2), Color("ffac587d"))
-	_station_sign(vendor, "VENTE D’ARMES", Vector3.UP*2.03, Color("ffe1a3"), .009)
-	return vendor
+	ring.place(station,false)
+	Shape.glow(station, Vector3.UP*.024, Vector2(3.2,3.2), Color("ffac587d"))
+	_station_sign(station, "COFFRE D’ARMES", Vector3.UP*1.65, Color("ffe1a3"), .009)
+	return station
 
 static func _station_sign(parent: Node3D, label: String, position: Vector3,
 	color: Color, pixel_size: float) -> void:

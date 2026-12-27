@@ -99,6 +99,24 @@ void fragment() {
 		vec3 stone = vec3(.192, .173, .158) * (.77 + .55 * grain(floor(world * 14.0)));
 		vec3 slab_color = vec3(.212, .201, .190) * (.76 + patches * .35 + weathered * .24);
 		base = mix(slab_color * (1.0 - seam_at(slab, .024) * .27), stone, ballast);
+	} else if (sector == 5) {
+		vec2 tiles = world / vec2(2.4, 3.2);
+		base = mix(vec3(.25, .186, .126), vec3(.125, .105, .083), patches);
+		base *= .82 + weathered * .25 - seam_at(tiles, .023) * .28;
+		glow = .15;
+	} else if (sector == 6) {
+		vec2 carpet = vec2(world.x + world.y, world.y - world.x) * .65;
+		float pattern = seam_at(carpet, .024);
+		base = mix(vec3(.17, .082, .165), vec3(.29, .156, .231), patches);
+		base += pattern * vec3(.09, .028, .077);
+		base *= .9 + weathered * .23;
+		glow = .28;
+	} else if (sector == 7 || sector == 8) {
+		vec2 slabs = world / vec2(3.0, 2.3);
+		float marks = seam_at(slabs, .016);
+		vec3 paint = sector == 7 ? vec3(.15, .235, .235) : vec3(.174, .215, .158);
+		base = paint * (.76 + patches * .41 + weathered * .22 - marks * .28);
+		glow = .15;
 	} else {
 		vec2 wave = vec2(world.x * .17 - TIME * .28, world.y * 1.12 + TIME * .23);
 		float rolling = noise_at(wave) * .8 + noise_at(wave * vec2(.7, 2.6)) * .2;

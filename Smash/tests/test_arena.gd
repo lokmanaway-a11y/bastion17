@@ -91,7 +91,8 @@ func _test_armory(sim: Simulation) -> void:
 func _test_weapon_sites(sim: Simulation) -> void:
 	sim.state.opened = [1,2,3,4]
 	sim._rebuild_geometry()
-	for sector in Arena.WEAPON_SITES.size():
+	_expect(not Arena.near_weapon_site(Vector2.ZERO, sim.state.opened), "Le quai ne vend aucun palier")
+	for sector in range(1, Arena.WEAPON_SITES.size()):
 		var site: Vector2 = Arena.WEAPON_SITES[sector]
 		var cell := Vector2i((site/sim.CELL).round())
 		_expect(Arena.room_at(site) == sector and Arena.near_weapon_site(site,sim.state.opened),
@@ -99,7 +100,7 @@ func _test_weapon_sites(sim: Simulation) -> void:
 		_expect(_has_clearance(sim,site,Simulation.BOSS_RADIUS)
 			and not sim._grid.get_id_path(Vector2i.ZERO,cell).is_empty(),
 			"Le point de vente du secteur %d laisse les itinéraires libres" % sector)
-		_expect(Arena.near_weapon_site(site,[]) == (sector == 0),
+		_expect(not Arena.near_weapon_site(site,[]),
 			"Le point de vente suit l’accès au secteur %d" % sector)
 
 func _test_gates(sim: Simulation) -> void:
@@ -119,10 +120,10 @@ func _test_gates(sim: Simulation) -> void:
 			var center := rect.get_center()
 			var normal := Vector2.DOWN if rect.size.x > rect.size.y else Vector2.RIGHT
 			var direct := sim._cast(center-normal*1.5,normal*3.0,1.0,Simulation.BOSS_RADIUS)
-			_expect((direct == 1.0) == (link.rooms[0] in opened and link.rooms[1] in opened),
+			_expect((direct == 1.0) == Arena.link_is_open(link, opened),
 				"Liaison %s selon le masque %d" % [str(link.rooms), mask])
 		for spawn: Dictionary in Arena.SPAWNS:
-			var accessible: bool = spawn.room == 0 or spawn.room in opened
+			var accessible := Arena.room_is_open(spawn.room, opened)
 			var grid: AStarGrid2D = sim._boss_grid
 			var cell := sim._nearest_free(grid, spawn.pos)
 			var path := grid.get_id_path(cell, Vector2i.ZERO)

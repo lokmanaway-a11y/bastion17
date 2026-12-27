@@ -261,14 +261,14 @@ func run():
 		expect(s.opened.has(2) and game.world.sight.visible_at(Vector2(19,0)),"Ouverture du sas")
 		expect(p.weapon_stage == 0,"L’ouverture rend l’arme achetable")
 		var before_purchase: int = p.cash
-		p.pos = Arena.WEAPON_SITES[0]
+		p.pos = Arena.WEAPON_SITES[2]
 		key(KEY_E)
 		step(3)
 		expect(p.weapon_stage == 1 and p.cash == before_purchase-Catalog.weapon_cost(1),
-			"L’interaction au point de vente achète le prochain palier")
-		expect(game.world.quay.weapon_vendors.size() == Arena.ROOMS.size()
-			and game.world.quay.weapon_vendors[0].visible,
-			"Chaque secteur a un point de vente et celui à portée est visible")
+			"Le coffre du Hangar vend le prochain palier")
+		expect(game.world.quay.weapon_vendors.size() == Arena.DOORS.size() + 1
+			and game.world.quay.weapon_vendors[2].visible and p.weapon_annexes.has(2),
+			"Chaque annexe a un coffre d’armes et celui du Hangar est visible")
 		p.pos = Vector2(14,0)
 		var chest_pos: Vector2 = p.pos+Vector2(0,2.1)
 		s.drops[800] = {"pos":chest_pos,"kind":"chest","ttl":32.0,"scope":"personal","owner":0,"rarity":"common"}

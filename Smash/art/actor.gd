@@ -5,6 +5,7 @@ const Soldier = preload("res://art/soldier.gd")
 const Bestiary = preload("res://art/bestiary.gd")
 const SoldierMotion = preload("res://art/soldier_motion.gd")
 const Creature = preload("res://art/creature.gd")
+const Folklore = preload("res://art/folklore.gd")
 const Arena = preload("res://game/arena.gd")
 const COSMIC_SHADER = preload("res://art/cosmic.gdshader")
 const Catalog = preload("res://game/catalog.gd")
@@ -40,6 +41,8 @@ var weapon: MeshInstance3D
 var particles: Node3D
 var weapon_finish := 0
 var rolling := false
+var down_pose := 0.0
+var folklore: Folklore
 var creature: Creature
 var bestiary: Bestiary
 var motion: SoldierMotion
@@ -51,12 +54,21 @@ func setup(key:String, data:Dictionary, entity_id := 0):
 	position = Vector3(root_pos.x,Arena.ground_height(root_pos),root_pos.y)
 	phase = float(get_instance_id()%37)*.49
 	add_child(model)
-	if kind in ["zombie", "runner", "dog", "raclure"]:
+	if kind in ["zombie", "runner", "dog", "raclure", "big_brother"]:
 		bestiary = Bestiary.new()
 		model.add_child(bestiary)
 		bestiary.build(kind, data.get("variant", ""), entity_id)
 		var radius: float = data.get("radius", .47)
 		Shapes.glow(self, Vector3(0, .086, 0), Vector2.ONE * (1.05 + 1.55 * radius), Color("f63b323b"))
+		return
+	if kind in ["draugr", "white_lady", "little_lady"]:
+		folklore = Folklore.new()
+		model.add_child(folklore)
+		folklore.build(kind)
+		folklore.scale = Vector3.ONE * data.get("scale", folklore.scale.x)
+		var radius: float = data.get("radius", .47)
+		var color := Color("8ccddd45") if kind != "draugr" else Color("b3907035")
+		Shapes.glow(self, Vector3.UP * .086, Vector2.ONE * (1.05 + 1.55 * radius), color)
 		return
 	if kind in ["wendigo", "symbiote"]:
 		creature = Creature.new()
@@ -137,15 +149,18 @@ func pose(data:Dictionary,dt:float,t:float,local:bool,target_position := Vector3
 	if bestiary:
 		bestiary.pose(data, speed, dt, target_position)
 		return
+	if folklore:
+		folklore.pose(data, stride, phase, t)
+		return
 	if creature:
 		creature.pose(data,stride,phase,t,dt)
 		return
 	kick = move_toward(kick,0,dt*10)
 	var bob := absf(cos(phase))*.063*stride + sin(t*2.7)*.014
 	var hero := kind=="soldier"
-	var dead: bool = data.hp<=0
+	var grounded: bool = data.hp <= 0 or data.get("life", "") == "down"
 	var roll_left: float = data.get("roll_time",0.0)
-	if hero and roll_left > 0 and not dead:
+	if hero and roll_left > 0 and not grounded:
 		rolling = true
 		var roll_dir:Vector2 = data.get("roll_dir",aim)
 		var progress := 1.0-clampf(roll_left/.38,0,1)
@@ -159,8 +174,12 @@ func pose(data:Dictionary,dt:float,t:float,local:bool,target_position := Vector3
 		if rolling:
 			model.transform = Transform3D.IDENTITY
 			rolling = false
-		model.rotation.x = lerpf(model.rotation.x,1.27 if dead else 0.0,blend)
-		model.position.y = .307 if dead else 0.0
+		down_pose = move_toward(down_pose, float(grounded), dt * (2.9 if grounded else 4.1))
+		var fall := smoothstep(.16, 1.0, down_pose)
+		var buckle := sin(PI * down_pose)
+		model.rotation = Vector3(fall * 1.37, 0, -.24 * buckle + .17 * fall)
+		model.position.y = .24 * fall - .12 * buckle
+		model.position.z = .13 * fall
 	for j in legs.size():
 		var leg := legs[j] as MeshInstance3D
 		var s := -1.0 if j%2==0 else 1.0
@@ -195,6 +214,10 @@ func pose(data:Dictionary,dt:float,t:float,local:bool,target_position := Vector3
 			hat.position.z = -.021
 	if motion:
 		motion.pose(legs, torso, hat, data, speed, dt)
+		if grounded:
+			torso.rotation.x += sin(t * 3.5) * .028 * down_pose
+			legs[0].rotation.x += .23 * down_pose
+			legs[1].rotation.z -= .13 * down_pose
 	var hurt:bool = data.hurt>.081 if not hero else data.hurt>.24
 	if hit != hurt:
 		hit = hurt

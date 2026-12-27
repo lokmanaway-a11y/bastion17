@@ -187,6 +187,7 @@ func render(state:Dictionary,local_id:int,dt:float):
 			var distance := eye.distance_to(actor.root_pos)
 			var penumbra := smoothstep(Sight.WENDIGO_RADIUS * .89,Sight.WENDIGO_RADIUS,distance) if blackout else 0.0
 			actor.creature.set_penumbra(penumbra)
+	quay.set_economy(state, dt, sight, local_id)
 	for sector in quay.weapon_vendors.size():
 		var vendor: Node3D = quay.weapon_vendors[sector]
 		vendor.visible = (sector == 0 or sector in state.opened) and sight.visible_at(Arena.WEAPON_SITES[sector])

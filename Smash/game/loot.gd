@@ -2,7 +2,7 @@ extends RefCounted
 
 const Catalog = preload("res://game/catalog.gd")
 const CHEST_COLOR := Color("ffc857")
-const CHEST_DROP_CHANCE := 0.02
+const CHEST_DROP_CHANCE := 0.01
 const CHEST_RANGE := 1.15
 const CHEST_LIFETIME := 32.0
 const EXPEDITION_LIFETIME := 120.0
@@ -16,7 +16,6 @@ const DAMAGE_PER_LEVEL := 0.15
 const DAMAGE_MAX_LEVEL := 6
 const RELOAD_PER_LEVEL := 0.08
 const RELOAD_MAX_LEVEL := 3
-const SHOT_MAX_LEVEL := 10
 const ROLL_COOLDOWN := 4.5
 const ROLL_DURATION := 0.38
 const ROLL_SPEED := 15.0
@@ -39,9 +38,9 @@ const REWARDS := {
 	"grenade": {"name": "Grenade explosive", "stock": "grenades", "max_stock": MAX_GRENADES},
 	"reload_up": {"name": "Doigts agiles", "level": "reload_level", "max_level": RELOAD_MAX_LEVEL, "perk": RELOAD_MAX_LEVEL},
 	"decoy": {"name": "Gros Bébé", "unlock": "decoy_unlocked", "stock": "decoys", "max_stock": MAX_DECOYS},
-	"rear_shot": {"name": "Tir arrière", "level": "rear_level", "max_level": SHOT_MAX_LEVEL},
+	"rear_shot": {"name": "Tir arrière", "level": "rear_level", "max_level": 1},
 	"heavy_damage": {"name": "Munitions surchargées", "damage": 2},
-	"double_shot": {"name": "Tir double", "level": "double_level", "max_level": SHOT_MAX_LEVEL},
+	"double_shot": {"name": "Tir double", "level": "double_level", "max_level": 1},
 	"minimap": {"name": "Radar tactique", "unlock": "minimap"},
 	"fast_revive": {"name": "Réanimation rapide", "unlock": "fast_revive"},
 	"gold_weapon": {"name": "Arme en or", "unlock": "gold"},
@@ -61,6 +60,7 @@ const REWARDS := {
 	"incendiary": {"name": "Munitions incendiaires", "perk": 1},
 	"cold_blood": {"name": "Sang-froid", "perk": 1},
 	"combat_medic": {"name": "Médecin de combat", "perk": 1},
+	"down_sidearm": {"name": "Dernier recours", "perk": 1},
 	"cryo": {"name": "Balles cryogéniques", "perk": 1},
 	"survival_instinct": {"name": "Instinct de survie", "perk": 1},
 	"side_shot": {"name": "Tir latéral", "perk": 1},
@@ -89,9 +89,9 @@ const REWARDS := {
 const REWARD_POOLS := {
 	"common": ["damage", "supplies", "shield", "grenade", "reload_up", "extended_mag", "military_boots",
 		"reinforced_vest", "stabilized_barrel", "hazard_pay", "individual_kit", "armor_piercing", "last_round", "hardened"],
-	"epic": ["rear_shot", "heavy_damage", "ricochet", "incendiary", "cold_blood", "combat_medic", "cryo",
+	"epic": ["down_sidearm", "heavy_damage", "ricochet", "incendiary", "cold_blood", "combat_medic", "cryo",
 		"survival_instinct", "side_shot", "predator", "ammo_economy", "adrenaline", "proximity_detector", "explosive_charge"],
-	"legendary": ["fast_revive", "minimap", "gold_weapon", "double_shot", "bowie", "sentinel_drone",
+	"legendary": ["rear_shot", "fast_revive", "minimap", "gold_weapon", "double_shot", "bowie", "sentinel_drone",
 		"second_chance", "fan_shot", "magnetic_field", "vampirism", "electric_discharge", "ghost_shooter",
 		"reactive_armor", "last_stand", "tactical_reload"],
 	"cosmic": ["cosmic_weapon", "roll", "decoy", "gravity_pulse", "holographic_decoy", "spectral_phase",

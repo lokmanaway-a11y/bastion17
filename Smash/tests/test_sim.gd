@@ -685,6 +685,11 @@ func _test_bosses() -> void:
 	sim._brains[hunter_id].retarget = 0.0
 	sim._step_enemies(party, DT)
 	_expect(first_target != 0 and sim._brains[hunter_id].target != first_target, "Le Wendigo change de cible en équipe")
+	sim.state.wave = 50
+	var late_wendigo_id := _spawn_enemy_at(sim, "wendigo", Vector2(-5, 0))
+	var late_wendigo: Dictionary = sim.state.enemies[late_wendigo_id]
+	_expect(late_wendigo.max_hp == 164247 and late_wendigo.hp == late_wendigo.max_hp,
+		"Le Wendigo commence avec 164 247 PV à la manche 50 à deux joueurs")
 	sim = _sim()
 	sim.state.wave = 5
 	var p: Dictionary = sim.state.players[1]
@@ -692,8 +697,8 @@ func _test_bosses() -> void:
 	var wendigo: Dictionary = sim.state.enemies[wendigo_id]
 	var old_pos: Vector2 = wendigo.pos
 	sim._step_enemies(sim._living(), DT)
-	_expect(wendigo.windup > 0.0 and wendigo.windup_target.x > old_pos.x + 3.0 and wendigo.max_hp in range(3000, 3400),
-		"Le Wendigo annonce une charge et compte environ 3200 PV à la vague 5 en solo")
+	_expect(wendigo.max_hp == 5156 and wendigo.hp == wendigo.max_hp, "Le Wendigo commence avec 5 156 PV à la manche 5 en solo")
+	_expect(wendigo.windup > 0.0 and wendigo.windup_target.x > old_pos.x + 3.0, "Le Wendigo annonce sa charge")
 	p.pos = Vector2(0, -4)
 	sim._step_enemies(sim._living(), 1.0)
 	_expect(wendigo.dash_time > 0.0 and wendigo.pos == old_pos, "Le Wendigo ne se téléporte pas")

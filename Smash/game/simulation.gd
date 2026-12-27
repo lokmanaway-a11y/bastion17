@@ -975,7 +975,7 @@ func _spawn(kind: String, alive: Array) -> void:
 			damage = 48 + mini(22, level)
 			radius = 0.88
 		"wendigo":
-			health = roundi((1900 + 240 * level + 16 * level * level) * squad_scale)
+			health = roundi((3000 + 415 * level + 31 * level * level) * squad_scale)
 			speed = minf(6.7, 4.65 + level * 0.12)
 			damage = 33 + mini(35, level)
 			radius = 0.94

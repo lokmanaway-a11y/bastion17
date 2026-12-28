@@ -4,6 +4,7 @@ const Sight = preload("res://art/sight.gd")
 const Catalog = preload("res://game/catalog.gd")
 const Arena = preload("res://game/arena.gd")
 const Loot = preload("res://game/loot.gd")
+const Simulation = preload("res://game/simulation.gd")
 const CombatFx = preload("res://art/combat_fx.gd")
 var sight
 var camera:Camera3D
@@ -150,22 +151,12 @@ func _draw():
 			_ring(point,reach,Color("ff6759"),2.4)
 			_ring(point,reach*clampf(progress,.025,1.0),Color("ff5f4599"),4.3)
 		if data.kind == "raclure" and data.get("capture_target", 0) in heroes:
-			var rig = mobs[id].bestiary
-			var arm: int = data.capture_arm
-			if arm >= 0 and rig.arm_hit_from.is_finite() and rig.arm_hit_to.is_finite():
-				var from := camera.unproject_position(rig.arm_hit_from)
-				var to := camera.unproject_position(rig.arm_hit_to)
-				var direction := from.direction_to(to)
-				var meter := from.lerp(to, .54) + direction.orthogonal() * 7.0
-				var half := direction * minf(21.0, from.distance_to(to) * .24)
-				var health: float = float(data.arm_hp[arm]) / data.arm_max_hp[arm]
-				draw_line(meter - half, meter + half, INK, 5.0, true)
-				draw_line(meter - half, (meter - half).lerp(meter + half, health), RED, 2.7, true)
+			_draw_raclure_arm(mobs[id].bestiary, data)
 		if data.hp<data.max_hp and data.kind not in HEAVIES:
 			var p := _at(at,1.67 if data.kind=="dog" else 2.45)
 			slab(p.x-13,p.y-2,26,4,INK)
 			slab(p.x-12,p.y-1,24.0*data.hp/data.max_hp,2,RED)
-		if state.freeze>0:
+		if state.freeze > 0.0 and not Simulation.is_freeze_immune(data):
 			var p := _at(at,1.348)
 			draw_circle(p,ppm*.55,Color("69e7ff36"))
 	for d in Arena.DOORS:
@@ -217,6 +208,27 @@ func _draw():
 			var progress:float = data.revive if dead else float(data.hp)/data.get("max_hp",Catalog.CLASSES[data.cls].hp)
 			slab(p.x-21,p.y-1,42*progress,3,WHITE if dead else col)
 	_draw_fx(ppm)
+
+func _draw_raclure_arm(rig, data: Dictionary) -> void:
+	var arm: int = data.capture_arm
+	if arm < 0 or not rig.arm_hit_from.is_finite() or not rig.arm_hit_to.is_finite():
+		return
+	var point: Vector3 = rig.arm_hit_from.lerp(rig.arm_hit_to, .65)
+	if heroes.has(owner_id):
+		point.y = heroes[owner_id].position.y + 1.35
+	var target := camera.unproject_position(point)
+	var color := Color("ffd291")
+	if owner_id != data.capture_target:
+		for edge in [-1, 1]:
+			var outer := target + Vector2(9.0 * edge, 0.0)
+			var inner := target + Vector2(5.0 * edge, 0.0)
+			draw_line(outer, inner, INK, 4.0, true)
+			draw_line(outer, inner, color, 2.0, true)
+		draw_circle(target, 1.8, color, true, -1.0, true)
+	var health: float = float(data.arm_hp[arm]) / data.arm_max_hp[arm]
+	var meter := Rect2(target + Vector2(-19.0, -13.0), Vector2(38.0, 6.0))
+	draw_rect(meter, INK)
+	draw_rect(Rect2(meter.position + Vector2.ONE, Vector2(36.0 * health, 4.0)), color)
 
 func _glitter(b: Dictionary) -> void:
 	var center := _at(b.pos,1.25)

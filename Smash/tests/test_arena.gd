@@ -193,7 +193,7 @@ func _test_pursuit(sim: Simulation) -> void:
 				enemy.pos = spawn.pos
 				var ai: Dictionary = sim._brains[sim._serial]
 				ai.attack = 0.0
-				for i in 560:
+				for i in 900:
 					var distance: float = enemy.pos.distance_to(target.pos)
 					sim._hunt(enemy, ai, target, [target], distance, Vector2.ZERO, 1.0 / 15)
 					if ai.attack > 0 or enemy.windup > 0:

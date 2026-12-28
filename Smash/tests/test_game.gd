@@ -149,6 +149,24 @@ func _check_cosmic_reveal() -> void:
 	reveal.advance(reveal.COSMIC_DURATION)
 	expect(not reveal.visible,"Fin de la révélation cosmique")
 
+func _check_sidearm(p: Dictionary) -> void:
+	game.sim._apply_chest_reward(p,"epic","down_sidearm")
+	game.sim._apply_chest_reward(p,"legendary","second_chance")
+	p.shield = 0.0
+	p.hurt = 0.0
+	game.sim._hurt(p,p.max_hp*2)
+	step()
+	var before: int = p.sidearm_mag
+	click(true)
+	click(false)
+	step()
+	expect(p.down_sidearm and p.sidearm_mag == before-1,
+		"Un clic bref tire avec l’arme de secours pendant la chute")
+	key(KEY_R)
+	step()
+	expect(p.sidearm_reload > 0.0,"Le rechargement est transmis à l’arme de secours")
+
+
 func run():
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -169,7 +187,7 @@ func run():
 			_check_armory_site(s,p,Arena.ARMORY_SITES[cls])
 		var total: int = p.mag
 		s.freeze = 99
-		step(135)
+		step(ceili(float(s.timer)/DT)+1)
 		expect(s.phase == "fight" and p.mag == total,"Pas de tir après le clic du menu")
 		click(true)
 		click(false)
@@ -259,13 +277,16 @@ func run():
 		key(KEY_E)
 		step(3)
 		expect(s.opened.has(2) and game.world.sight.visible_at(Vector2(19,0)),"Ouverture du sas")
-		expect(p.weapon_stage == 0,"L’ouverture rend l’arme achetable")
+		expect(p.weapon_stage == 0 and game.ui.hud._weapon_change == 0.0,
+			"L’ouverture rend l’arme achetable sans lancer de changement d’arme")
 		var before_purchase: int = p.cash
 		p.pos = Arena.WEAPON_SITES[2]
 		key(KEY_E)
 		step(3)
 		expect(p.weapon_stage == 1 and p.cash == before_purchase-Catalog.weapon_cost(1),
 			"Le coffre du Hangar vend le prochain palier")
+		expect(game.ui.hud._weapon_change > 0.0 and game.ui.hud._old_weapon == Catalog.weapon_spec(cls,0).weapon,
+			"Un achat local anime le passage de l’ancienne arme à la nouvelle")
 		expect(game.world.quay.weapon_vendors.size() == Arena.DOORS.size() + 1
 			and game.world.quay.weapon_vendors[2].visible and p.weapon_annexes.has(2),
 			"Chaque annexe a un coffre d’armes et celui du Hangar est visible")
@@ -317,6 +338,7 @@ func run():
 		if cls == 0:
 			_check_cosmic_reveal()
 			_check_combat_feedback(s,p)
+			_check_sidearm(p)
 		game._menu()
 		await process_frame
 		expect(game.ui.menu.visible and not game.world.sight.veil.visible,"Retour au menu")

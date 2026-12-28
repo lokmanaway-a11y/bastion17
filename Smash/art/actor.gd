@@ -181,12 +181,15 @@ func pose(data:Dictionary,dt:float,t:float,local:bool,target_position := Vector3
 	hat.position = Vector3(0,bob+1.477,.084)
 	hat.rotation.y = sin(t*3)*.035
 	if hero:
-		_update_weapon_stage(data.get("weapon_stage",Catalog.FINAL_WEAPON_STAGE))
-		_update_weapon_finish(data.get("gold",false) and weapon_stage == Catalog.FINAL_WEAPON_STAGE,data.get("cosmic",false),t)
-		if data.reload>0:
+		var sidearm: bool = data.get("down_sidearm",false)
+		_update_weapon_stage(0 if sidearm else data.get("weapon_stage",Catalog.FINAL_WEAPON_STAGE))
+		var gilded: bool = data.get("gold",false) and weapon_stage == Catalog.FINAL_WEAPON_STAGE
+		_update_weapon_finish(gilded,not sidearm and data.get("cosmic",false),t)
+		var reload: float = data.sidearm_reload if sidearm else data.reload
+		if reload > 0.0:
 			var spec := Catalog.weapon_spec(cls,weapon_stage)
-			var duration: float = data.get("reload_time",spec.reload)
-			var lower := sin(PI*clampf(data.reload/duration,0,1))
+			var duration: float = spec.reload*Catalog.RELOAD_FACTOR if sidearm else data.get("reload_time",spec.reload)
+			var lower := sin(PI*clampf(reload/duration,0,1))
 			torso.rotation.x = lower*.23
 			torso.position.z -= lower*.257
 	elif kind=="elite":

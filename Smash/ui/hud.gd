@@ -38,8 +38,10 @@ var _weapon_stage := -1
 var _annex_count := 0
 var _old_weapon := ""
 var _weapon_change := 0.0
+var _station := {}
 var _funding_project := ""
 var _funding_value := 0
+var _funding_paid := 0
 var _funding_change := 0.0
 
 
@@ -64,8 +66,10 @@ func reset() -> void:
 	_annex_count = 0
 	_old_weapon = ""
 	_weapon_change = 0.0
+	_station = {}
 	_funding_project = ""
 	_funding_value = 0
+	_funding_paid = 0
 	_funding_change = 0.0
 	show_reticle = true
 	weapon_panel_open = false
@@ -101,8 +105,11 @@ func render(state: Dictionary, local_id: int, dt: float) -> void:
 		if not _funding_project.is_empty():
 			var funded: int = state.economy.projects.get(_funding_project,0)
 			if funded > _funding_value:
+				_funding_paid = funded-_funding_value
 				_funding_change = 0.6
 			_funding_value = funded
+		_station = Economy.prompt_details(state,player)
+		_update_funding_prompt(_station)
 		if cash > _last_cash:
 			_earn = cash - _last_cash + (_earn if _earn_time > 0 else 0)
 			_earn_time = 1.0
@@ -730,7 +737,7 @@ func _context(p: Dictionary) -> void:
 		return
 	if p.get("grabbed_by",0) != 0:
 		cut(Rect2(cx-149,by-32,298,32),DARK,6)
-		txt(cx,by-10,"Immobilisé · Tirez sur le bras",body,16,AMBER,.5,276)
+		txt(cx,by-10,"Immobilisé · Un allié peut tirer sur le bras",body,16,AMBER,.5,276)
 		return
 	for mate in _state.players.values():
 		if mate.life == "down" and p.pos.distance_to(mate.pos) <= Sim.REVIVE_RANGE and sight.visible_at(mate.pos):
@@ -740,10 +747,8 @@ func _context(p: Dictionary) -> void:
 				label = (hold if mate.reviver == _local_id else "Secours en cours")+"  /  %s s" % _seconds((1-mate.revive)*_revive_time(mate.reviver))
 			_revive(cx,by,label,mate.revive,MINT)
 			return
-	var station := Economy.prompt_details(_state,p)
-	_update_funding_prompt(station)
-	if not station.is_empty():
-		_station_prompt(p,station,cx,by)
+	if not _station.is_empty():
+		_station_prompt(p,_station,cx,by)
 		return
 	for item in _state.drops.values():
 		if item.kind == "chest" and p.pos.distance_to(item.pos) <= Loot.CHEST_RANGE+1.6 and sight.visible_at(item.pos):
@@ -780,6 +785,7 @@ func _update_funding_prompt(station: Dictionary) -> void:
 		return
 	_funding_project = project
 	_funding_value = station.get("funded",0)
+	_funding_paid = 0
 	_funding_change = 0.0
 
 
@@ -806,7 +812,7 @@ func _station_prompt(p: Dictionary, station: Dictionary, cx: float, by: float) -
 		slab(box.position.x,box.end.y-3,box.size.x,3,HAIR)
 		slab(box.position.x,box.end.y-3,box.size.x*ratio,3,tint.lerp(WHITE,pulse))
 		if pulse > 0.0:
-			txt(box.end.x-11,box.position.y-7-(1-pulse)*12,"+%d" % Economy.CONTRIBUTION,mono,14,Color(tint,pulse),1)
+			txt(box.end.x-11,box.position.y-7-(1-pulse)*12,"+%d" % _funding_paid,mono,14,Color(tint,pulse),1)
 	if Arena.room_at(p.pos) == Arena.CASINO:
 		_casino_result(cx,box.position.y-12)
 

@@ -73,7 +73,7 @@ func _resize():
 		camera.position = focus + Vector3(0,3.8,12)
 		camera.look_at(focus)
 
-func show_menu(cls:int,squad:Array[int] = []):
+func show_menu(cls: int, skin := 0, squad: Array[Dictionary] = []):
 	in_menu = true
 	sight.reset()
 	hangar.visible = true
@@ -81,7 +81,7 @@ func show_menu(cls:int,squad:Array[int] = []):
 	markers.visible = false
 	if quay:
 		quay.visible = false
-	hangar.select(cls,squad)
+	hangar.select(cls,skin,squad)
 	camera.size = 3.78
 	camera.far = 26.0
 	sun.light_energy = .93
@@ -100,7 +100,7 @@ func _warm_play_assets() -> void:
 	_prepare_quay()
 	if DisplayServer.get_name() != "headless":
 		await _warm_enemy_materials()
-	for class_id in Catalog.CLASSES.size():
+	for class_id in Catalog.SELECTABLE_CLASSES:
 		await get_tree().process_frame
 		if not in_menu:
 			return

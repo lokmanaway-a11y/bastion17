@@ -14,6 +14,7 @@ var screen := Screen.MENU
 var state := {}
 var _paused := false
 var _selected := 0
+var _skin := 0
 var _tick := 0
 var _purchases: Array[int] = []
 var _interact := false
@@ -42,6 +43,8 @@ func _ready() -> void:
 	net.awards.connect(func(events): _awaiting_frame.append_array(events))
 	Input.joy_connection_changed.connect(_joy_connection)
 	ui.set_controls(controls)
+	_selected = ui.menu.selected
+	_skin = ui.menu.skin
 	sound.set_muted(ui.menu.muted)
 	controls.gamepad = not Input.get_connected_joypads().is_empty()
 	_menu("",false)
@@ -76,22 +79,25 @@ func _command(what: String, data: Dictionary) -> void:
 		"fullscreen":
 			_fullscreen()
 		"select":
+			if data.cls not in Catalog.SELECTABLE_CLASSES:
+				return
 			_selected = data.cls
+			_skin = Catalog.skin_id(_selected,data.get("skin",0))
 			if screen == Screen.LOBBY:
-				net.select(_selected)
+				net.select(_selected,_skin)
 			else:
-				world.show_menu(_selected)
+				world.show_menu(_selected,_skin)
 		"solo":
-			net.solo(data.name,data.cls)
+			net.solo(data.name,data.cls,data.get("skin",0))
 			_launch()
 		"host":
-			net.create(data.name,data.cls)
+			net.create(data.name,data.cls,data.get("skin",0))
 		"tunnel":
-			net.tunnel(data.name,data.cls)
+			net.tunnel(data.name,data.cls,"",data.get("skin",0))
 		"join":
 			screen = Screen.CONNECTING
 			ui.show_connecting(data.ip)
-			net.join(data.name,data.cls,data.ip)
+			net.join(data.name,data.cls,data.ip,data.get("skin",0))
 		"start", "restart":
 			if net.host and (screen == Screen.LOBBY or _ended):
 				_launch()
@@ -106,7 +112,7 @@ func _menu(message: String = "", start_music: bool = true) -> void:
 	_awaiting_send.clear()
 	_reset_controls()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	world.show_menu(_selected)
+	world.show_menu(_selected,_skin)
 	ui.show_menu(message)
 	if start_music:
 		sound.menu()
@@ -114,13 +120,14 @@ func _menu(message: String = "", start_music: bool = true) -> void:
 func _lobby() -> void:
 	screen = Screen.LOBBY
 	_selected = net.roster[net.local_id].cls
-	var squad: Array[int] = []
+	_skin = net.roster[net.local_id].skin
+	var squad: Array[Dictionary] = []
 	var ids: Array = net.roster.keys()
 	ids.sort()
 	for id in ids:
 		if id != net.local_id:
-			squad.append(net.roster[id].cls)
-	world.show_menu(_selected,squad)
+			squad.append(net.roster[id])
+	world.show_menu(_selected,_skin,squad)
 	ui.show_lobby(net.roster,net.local_id,net.address)
 
 func _launch() -> void:

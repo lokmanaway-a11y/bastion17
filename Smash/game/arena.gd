@@ -1,12 +1,24 @@
 extends RefCounted
 
 # Plan du bastion en coordonnées X/Z. Chaque secteur assemble des parcelles fixes.
-const BOUNDS := Rect2(-36, -45, 90, 92)
+const BOUNDS := Rect2(-36, -45, 99, 92)
 const MARKET := 5
-const CASINO := 6
+const TRAIN_HANGAR := 6
 const WORKSHOP := 7
 const BUNKER := 8
 const BUNKER_SAFE := Rect2(24.2, 34.5, 11.3, 10.0)
+const TRAIN_CHAMBER := Rect2(24.5, 33.5, 19.0, 12.0)
+const TRAIN_GATE := Rect2(43.5, 37, 1, 6)
+const TRAIN_PANEL := Vector2(41.8, 41.3)
+const TRAIN_HULL := Rect2(48.5, 34.65, 12.5, 3.65)
+const TRAIN_BOARD := Vector2(52.4, 39.5)
+const TRAIN_TRAVEL := 19.0
+const MARKET_STALL := Rect2(-15.45, -44.25, 4.9, 1.65)
+const MARKET_STANDS := [Vector2(-20, -38), Vector2(-16, -38), Vector2(-12, -38), Vector2(-8, -38)]
+const PRESTIGE_SITE := Vector2(-3.7, -41)
+const PROJECT_SITES := [Vector2(2, 43), Vector2(6.5, 43), Vector2(11, 43), Vector2(15.5, 43), Vector2(20, 43)]
+const BUNKER_CONSOLE := Vector2(26.75, 39.5)
+const CONSOLE_FOOTPRINT := Rect2(-.765, -.515, 1.53, 1.03)
 const ROOMS := [
 	{"name": "Quai 17", "short": "QUAI 17", "rect": Rect2(-16, -13, 32, 26),
 		"cells": [Rect2(-16, -13, 27, 5), Rect2(-16, -8, 32, 16), Rect2(-11, 8, 27, 5)],
@@ -30,15 +42,15 @@ const ROOMS := [
 	{"name": "Marché noir", "short": "MARCHÉ NOIR", "rect": Rect2(-23, -45, 22, 15),
 		"cells": [Rect2(-23, -45, 22, 15)], "requires": 1,
 		"tint": Color("f7bf6d"), "sign": Vector2(-9, -34)},
-	{"name": "Casino clandestin", "short": "CASINO", "rect": Rect2(36, -11, 18, 22),
-		"cells": [Rect2(36, -11, 18, 22)], "requires": 2,
-		"tint": Color("f194ea"), "sign": Vector2(40, 4)},
+	{"name": "Hangar d’évacuation", "short": "HANGAR D’ÉVACUATION", "rect": Rect2(44, 33, 19, 13),
+		"cells": [Rect2(44, 33, 19, 13)], "requires": 3,
+		"tint": Color("ffca78"), "sign": Vector2(55, 43.1)},
 	{"name": "Ateliers du bastion", "short": "PROJETS DU BASTION", "rect": Rect2(-1, 30, 25, 17),
 		"cells": [Rect2(-1, 30, 25, 17)], "requires": 3,
 		"tint": Color("8bebd5"), "sign": Vector2(9, 35)},
-	{"name": "Bunker", "short": "BUNKER", "rect": Rect2(24, 34, 12, 11),
-		"cells": [Rect2(24, 34, 12, 11)], "requires": 3,
-		"tint": Color("b0fb8d"), "sign": Vector2(30, 37)},
+	{"name": "Bunker", "short": "BUNKER", "rect": Rect2(24, 33, 20, 13),
+		"cells": [Rect2(24, 33, 20, 13)], "requires": 3,
+		"tint": Color("b0fb8d"), "sign": Vector2(32, 38.8)},
 ]
 const STARTS := [Vector2(0, 0), Vector2(1.7, 1.3), Vector2(-1.7, 1.3), Vector2(0, -1.7)]
 # Clear sites in the starting quay, available while every gate is closed.
@@ -76,7 +88,7 @@ const WALL_GROUPS := [
 	# Aire exposée et aile nord du hangar.
 	[Rect2(31, -16.5, 5, 1), Rect2(16, -6.5, 9, 1), Rect2(27, 11.5, 9, 1),
 		Rect2(16, 6.5, 5, 1), Rect2(15.5, -6, 1, 3), Rect2(15.5, 3, 1, 4),
-		Rect2(20.5, 7, 1, 5), Rect2(24.5, -16, 1, 10), Rect2(35.5, -16, 1, 13), Rect2(35.5, 3, 1, 9),
+		Rect2(20.5, 7, 1, 5), Rect2(24.5, -16, 1, 10), Rect2(35.5, -16, 1, 13), Rect2(35.5, -3, 1, 15),
 		Rect2(30.5, -22, 1, 6), Rect2(16, 11.5, 5, 1),
 		Rect2(15.5, 12, 1, 6), Rect2(26.5, 12, 1, 6), Rect2(21, 17.5, 6, 1)],
 	# Murs du terminal dont le toit s'est effondré.
@@ -92,13 +104,13 @@ const WALL_GROUPS := [
 		Rect2(-30.5, -26, 1, 15), Rect2(-24.5, -20, 1, 9),
 		Rect2(-34.5, 12, 1, 12), Rect2(-28.5, 12, 1, 6),
 		Rect2(-28, 17.5, 19, 1), Rect2(-34, 23.5, 25, 1)],
-	# Marché, casino, ateliers et refuge.
+	# Marché, hangar d’évacuation, ateliers et bunker.
 	[Rect2(-23, -45.5, 22, 1), Rect2(-23.5, -45, 1, 15), Rect2(-1.5, -45, 1, 15),
 		Rect2(-23, -30.5, 1, 1), Rect2(-4, -30.5, 3, 1)],
-	[Rect2(36, -11.5, 18, 1), Rect2(36, 10.5, 18, 1), Rect2(53.5, -11, 1, 22)],
+	[Rect2(44, 32.5, 19, 1), Rect2(44, 45.5, 19, 1), Rect2(62.5, 33, 1, 13)],
 	[Rect2(-1, 29.5, 3, 1), Rect2(21, 29.5, 3, 1), Rect2(-1.5, 30, 1, 17),
 		Rect2(-1, 46.5, 25, 1), Rect2(23.5, 30, 1, 7), Rect2(23.5, 42, 1, 5)],
-	[Rect2(24, 33.5, 12, 1), Rect2(24, 44.5, 12, 1), Rect2(35.5, 34, 1, 11)]
+	[Rect2(24, 32.5, 20, 1), Rect2(24, 45.5, 20, 1), Rect2(43.5, 33, 1, 4), Rect2(43.5, 43, 1, 3)]
 ]
 const WALLS := WALL_GROUPS[0] + WALL_GROUPS[1] + WALL_GROUPS[2] + WALL_GROUPS[3] + WALL_GROUPS[4] \
 	+ WALL_GROUPS[5] + WALL_GROUPS[6] + WALL_GROUPS[7] + WALL_GROUPS[8]
@@ -119,7 +131,6 @@ const LINKS := [
 	{"rooms": [2, 3], "rect": Rect2(16, 14.5, 11, 1)},
 	{"rooms": [3, 4], "rect": Rect2(-19.5, 18, 1, 6)},
 	{"rooms": [1, MARKET], "rect": Rect2(-12, -30.5, 6, 1)},
-	{"rooms": [2, CASINO], "rect": Rect2(35.5, -3, 1, 6)},
 	{"rooms": [3, WORKSHOP], "rect": Rect2(7, 29.5, 7, 1)},
 ]
 const PROPS := [
@@ -152,7 +163,26 @@ const PROPS := [
 	{"kind": "wagon", "rect": Rect2(-33.15, -7.3, 3.15, 7)},
 	{"kind": "wagon", "rect": Rect2(-33.15, 2.5, 3.15, 5.1)},
 	{"kind": "rack", "rect": Rect2(-27.4, -9.75, 2.9, 4.3)},
-	{"kind": "crate", "rect": Rect2(-25.8, 2.7, 1.8, 1.8)}
+	{"kind": "crate", "rect": Rect2(-25.8, 2.7, 1.8, 1.8)},
+	# Objets du bunker, avec un parcours libre autour des deux piliers.
+	{"kind": "generator", "rect": Rect2(31.7, 40.55, 2.2, 1.55)},
+	{"kind": "generator", "rect": Rect2(36.8, 36.2, 2.2, 1.55)},
+	{"kind": "crate", "rect": Rect2(60.4, 42.8, 1.65, 1.4)}
+]
+const EXTERIOR_PROPS := [
+	{"kind": "pickup", "rect": Rect2(12.1, -12.4, 3.0, 2.1)},
+	{"kind": "armored_pickup", "rect": Rect2(33.1, -20.0, 3.2, 2.1)},
+	{"kind": "sports_car", "rect": Rect2(23.6, 18.4, 2.0, 3.7)},
+	{"kind": "signal", "rect": Rect2(-4.05, 14.8, .55, .55)},
+	{"kind": "tires", "rect": Rect2(31.75, -8.65, .92, .9)},
+	{"kind": "pipes", "rect": Rect2(-27.9, -15.6, 2.25, 1.15)}
+]
+const DETAIL_POSTS := [
+	Rect2(-8.57, -21.01, .34, .36), Rect2(8.13, -17.54, .34, .36),
+	Rect2(25.92, -11.105, .46, .51), Rect2(26.99, -11.105, .46, .51),
+	Rect2(28.06, -11.105, .46, .51), Rect2(29.13, -11.105, .46, .51),
+	Rect2(16.48, 17.76, .42, .44), Rect2(20.35, 17.76, .42, .44),
+	Rect2(-32.87, -10.38, 2.78, .45)
 ]
 const SPAWNS := [
 	{"room": 0, "pos": Vector2(-13.6, -10.6)}, {"room": 0, "pos": Vector2(8.15, -10.55)},
@@ -168,16 +198,28 @@ const SPAWNS := [
 	{"room": 4, "pos": Vector2(-33.85, -8.95)}, {"room": 4, "pos": Vector2(-33.5, 9.6)},
 	{"room": 4, "pos": Vector2(-28.5, .45)}, {"room": 4, "pos": Vector2(-22.3, 3.75)},
 	{"room": MARKET, "pos": Vector2(-21, -33)}, {"room": MARKET, "pos": Vector2(-3, -37)},
-	{"room": CASINO, "pos": Vector2(49, -8)}, {"room": CASINO, "pos": Vector2(51, 8)},
-	{"room": WORKSHOP, "pos": Vector2(2, 39)}, {"room": WORKSHOP, "pos": Vector2(21, 33)}
+	{"room": WORKSHOP, "pos": Vector2(2, 39)}, {"room": WORKSHOP, "pos": Vector2(21, 33)},
+	{"room": BUNKER, "pos": Vector2(30, 35.6)}, {"room": BUNKER, "pos": Vector2(36, 43.25)},
+	{"room": BUNKER, "pos": Vector2(41, 35.2)}
 ]
 
-static func obstacles(opened: Array, armory_pos: Vector2, include_armory := true) -> Array:
+static func obstacles(opened: Array, armory_pos: Vector2, include_armory := true, train_gate_open := false) -> Array:
 	var result := WALLS.duplicate()
 	if include_armory:
 		result.append(Rect2(armory_pos+ARMORY_FOOTPRINT.position, ARMORY_FOOTPRINT.size))
-	for prop in PROPS:
+	for prop in PROPS + EXTERIOR_PROPS:
 		result.append(prop.rect)
+	result.append_array(DETAIL_POSTS)
+	result.append(MARKET_STALL)
+	for site: Vector2 in MARKET_STANDS:
+		result.append(Rect2(site + Vector2(-1, -2.0), Vector2(2, .95)))
+	for site: Vector2 in PROJECT_SITES + [PRESTIGE_SITE]:
+		result.append(Rect2(site + Vector2(0, -1.30) + CONSOLE_FOOTPRINT.position, CONSOLE_FOOTPRINT.size))
+	for site: Vector2 in [BUNKER_CONSOLE, TRAIN_PANEL + Vector2(0, 1.35)]:
+		result.append(Rect2(site + CONSOLE_FOOTPRINT.position, CONSOLE_FOOTPRINT.size))
+	result.append(TRAIN_HULL)
+	if not train_gate_open:
+		result.append(TRAIN_GATE)
 	for door in DOORS:
 		if door.id not in opened:
 			result.append(door.rect)

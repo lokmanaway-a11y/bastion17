@@ -154,20 +154,21 @@ func _build_set():
 	m.place(self)
 	Shapes.glow(self,Vector3(0,.12,0),Vector2(4.15,3.3),Color("2feedd50"))
 
-func _meshes(cls: int) -> Array:
-	if cache.has(cls):
-		return cache[cls]
-	var accent: Color = Catalog.CLASSES[cls].color
+func _meshes(cls: int, skin: int) -> Array:
+	var key := Vector2i(cls,skin)
+	if cache.has(key):
+		return cache[key]
+	var accent := Catalog.skin_color(cls,skin)
 	var r := Shapes.new()
 	for i in 8:
 		r.arc(Vector3(0,.098,0),1.177,.032,Color(accent,0.0),TAU*i/8+.07,TAU*(i+1)/8-.07,8)
 	var meshes := [Soldier.leg(1,accent), Soldier.leg(-1,accent), Soldier.torso(cls,accent,true), Soldier.helmet(accent,cls), r.mesh()]
-	cache[cls] = meshes
+	cache[key] = meshes
 	return meshes
 
 
-func select(cls: int, squad: Array[int] = []):
-	var meshes := _meshes(cls)
+func select(cls: int, skin: int, squad: Array[Dictionary] = []):
+	var meshes := _meshes(cls,skin)
 	left.mesh = meshes[0]
 	right.mesh = meshes[1]
 	torso.mesh = meshes[2]
@@ -178,7 +179,7 @@ func select(cls: int, squad: Array[int] = []):
 		var model := squad_models[i]
 		model.visible = i < squad.size()
 		if model.visible:
-			var parts := _meshes(squad[i])
+			var parts := _meshes(squad[i].cls,squad[i].skin)
 			for j in 4:
 				var part: MeshInstance3D = model.get_child(j)
 				part.mesh = parts[j]

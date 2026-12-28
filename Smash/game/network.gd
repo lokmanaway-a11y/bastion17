@@ -6,10 +6,10 @@ extends Node
 const Catalog = preload("res://game/catalog.gd")
 const PORT := 27117
 const WS_PORT := 27118
-const PROTOCOL := 2
+const PROTOCOL := 3
 const MAX_PLAYERS := 4
 const TIMEOUT_MS := 8500
-# Les actions ponctuelles réutilisent les RPC et canaux V2.
+# Les actions ponctuelles réutilisent les RPC et canaux de jeu.
 const GRENADE_REQUEST := -2
 const DECOY_REQUEST := -3
 const KNIFE_REQUEST := -4
@@ -66,22 +66,25 @@ static func _lan_ip() -> String:
 		candidate = ip
 	return candidate
 
-static func _entry(nickname: String, cls: int) -> Dictionary:
+static func _entry(nickname: String, cls: int, skin: int) -> Dictionary:
 	var filtered := ""
 	for ch in nickname.strip_edges():
 		if ch.unicode_at(0) >= 32 and ch not in ["[","]","\u007f"]:
 			filtered += ch
 		if filtered.length() == 14:
 			break
+	if cls not in Catalog.SELECTABLE_CLASSES:
+		cls = Catalog.SELECTABLE_CLASSES[0]
+		skin = 0
 	return {"name": filtered if filtered.strip_edges() != "" else "Soldat",
-		"cls":clampi(cls,0,Catalog.CLASSES.size()-1)}
+		"cls":cls, "skin":Catalog.skin_id(cls,skin)}
 
-func solo(nickname: String, cls: int) -> void:
+func solo(nickname: String, cls: int, skin := 0) -> void:
 	close()
-	roster[1] = _entry(nickname,cls)
+	roster[1] = _entry(nickname,cls,skin)
 
-func create(nickname: String, cls: int) -> void:
-	solo(nickname,cls)
+func create(nickname: String, cls: int, skin := 0) -> void:
+	solo(nickname,cls,skin)
 	_peer = ENetMultiplayerPeer.new()
 	if _peer.create_server(PORT, MAX_PLAYERS-1) != OK:
 		failed.emit("Port UDP %d indisponible. Ferme l’autre salon." % PORT)
@@ -92,8 +95,8 @@ func create(nickname: String, cls: int) -> void:
 	room_changed.emit()
 
 # Only loopback accepts plain WebSocket. cloudflared terminates TLS upstream.
-func tunnel(nickname: String, cls: int, code := "") -> void:
-	solo(nickname,cls)
+func tunnel(nickname: String, cls: int, code := "", skin := 0) -> void:
+	solo(nickname,cls,skin)
 	var ws := WebSocketMultiplayerPeer.new()
 	if ws.create_server(WS_PORT,"127.0.0.1") != OK:
 		failed.emit("Port local 27118 indisponible.")
@@ -105,7 +108,7 @@ func tunnel(nickname: String, cls: int, code := "") -> void:
 	multiplayer.multiplayer_peer = _peer
 	room_changed.emit()
 
-func join(nickname: String, cls: int, ip: String) -> void:
+func join(nickname: String, cls: int, ip: String, skin := 0) -> void:
 	close()
 	address = ip.strip_edges()
 	if address == "localhost":
@@ -130,7 +133,7 @@ func join(nickname: String, cls: int, ip: String) -> void:
 		failed.emit("Saisis une IP ou l’adresse HTTPS du tunnel suivie de #code.")
 		return
 	host = false
-	_pending = _entry(nickname,cls)
+	_pending = _entry(nickname,cls,skin)
 	if result != OK:
 		failed.emit("Impossible de joindre cette adresse.")
 		return
@@ -167,17 +170,17 @@ func _disconnected() -> void:
 func _connected() -> void:
 	if _connecting:
 		local_id = multiplayer.get_unique_id()
-		_register.rpc_id(1, PROTOCOL, _pending.name, _pending.cls, _code)
+		_register.rpc_id(1, PROTOCOL, _pending.name, _pending.cls, _code, _pending.skin)
 
 @rpc("any_peer","call_remote","reliable")
-func _register(version: int, nickname: String, cls: int, code: String) -> void:
+func _register(version: int, nickname: String, cls: int, code: String, skin: int) -> void:
 	if not host or not online:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if version != PROTOCOL or code != _code or _playing or roster.size() >= MAX_PLAYERS or id in roster:
 		_peer.disconnect_peer(id)
 		return
-	roster[id] = _entry(nickname,cls)
+	roster[id] = _entry(nickname,cls,skin)
 	_broadcast_lobby()
 
 func _lost_player(id: int) -> void:
@@ -190,20 +193,22 @@ func _lost_player(id: int) -> void:
 		else:
 			_broadcast_lobby()
 
-func select(cls: int) -> void:
-	if not online or _playing or local_id not in roster:
+func select(cls: int, skin := 0) -> void:
+	if not online or _playing or local_id not in roster or cls not in Catalog.SELECTABLE_CLASSES:
 		return
 	if host:
-		roster[1].cls = clampi(cls,0,Catalog.CLASSES.size()-1)
+		roster[1].cls = cls
+		roster[1].skin = Catalog.skin_id(cls,skin)
 		_broadcast_lobby()
 	else:
-		_choose.rpc_id(1,cls)
+		_choose.rpc_id(1,cls,skin)
 
 @rpc("any_peer","call_remote","reliable")
-func _choose(cls: int) -> void:
+func _choose(cls: int, skin: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if host and not _playing and id in roster and cls >= 0 and cls < Catalog.CLASSES.size():
+	if host and not _playing and id in roster and cls in Catalog.SELECTABLE_CLASSES:
 		roster[id].cls = cls
+		roster[id].skin = Catalog.skin_id(cls,skin)
 		_broadcast_lobby()
 
 func _broadcast_lobby() -> void:

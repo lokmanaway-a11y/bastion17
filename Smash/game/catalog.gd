@@ -21,6 +21,33 @@ const CLASSES := [
 	"color":Color("b1e878"), "damage":26, "rpm":730, "pellets":1, "spread":0.089,
 	"reach":21.0, "pierce":0, "mag":100, "reload":3.35, "speed":5.2, "hp":150}
 ]
+const SELECTABLE_CLASSES := [0, 1, 3, 5]
+const SKINS := {
+	0: [
+		{"name":"Patrouille", "color":Color("56e6ce")},
+		{"name":"Givre", "color":Color("9fcaff")},
+		{"name":"Phares", "color":Color("f7ad54")},
+		{"name":"Corail", "color":Color("ed7b85")},
+	],
+	1: [
+		{"name":"Fonderie", "color":Color("ff955e")},
+		{"name":"Sauge", "color":Color("bacf84")},
+		{"name":"Glacier", "color":Color("81c9dd")},
+		{"name":"Ardoise", "color":Color("a997d9")},
+	],
+	3: [
+		{"name":"Brume", "color":Color("80bcff")},
+		{"name":"Quartz", "color":Color("d8a4db")},
+		{"name":"Balise", "color":Color("eed474")},
+		{"name":"Écume", "color":Color("7ae3bb")},
+	],
+	5: [
+		{"name":"Lichen", "color":Color("b1e878")},
+		{"name":"Secours", "color":Color("f18d65")},
+		{"name":"Banquise", "color":Color("bfd8e5")},
+		{"name":"Profondeurs", "color":Color("6fa4ed")},
+	],
+}
 const FINAL_WEAPON_STAGE := 4
 const WEAPON_PRICES := [450, 900, 1425, 2050]
 const WEAPON_STAGES := [
@@ -105,3 +132,9 @@ static func weapon_cost(stage: int) -> int:
 
 static func weapon_spec(cls: int, stage: int) -> Dictionary:
 	return CLASSES[cls] if stage == FINAL_WEAPON_STAGE else WEAPON_STAGES[cls][stage]
+
+static func skin_id(cls: int, skin: int) -> int:
+	return skin if SKINS.has(cls) and skin >= 0 and skin < SKINS[cls].size() else 0
+
+static func skin_color(cls: int, skin: int) -> Color:
+	return SKINS[cls][skin_id(cls,skin)].color if SKINS.has(cls) else CLASSES[cls].color

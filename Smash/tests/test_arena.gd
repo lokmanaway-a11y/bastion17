@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Arena = preload("res://game/arena.gd")
+const Economy = preload("res://game/economy.gd")
 const Simulation = preload("res://game/simulation.gd")
 
 var checks := 0
@@ -27,6 +28,7 @@ func _expect(condition: bool, message: String) -> void:
 
 func _test_footprint(sim: Simulation) -> void:
 	sim.state.opened = [1, 2, 3, 4]
+	sim.state.economy.train_funded = Economy.TRAIN_PRICE
 	sim._rebuild_geometry()
 	for start: Vector2 in Arena.STARTS:
 		_expect(Arena.room_at(start) == 0 and _has_clearance(sim, start, Simulation.PLAYER_RADIUS),
@@ -105,6 +107,7 @@ func _test_weapon_sites(sim: Simulation) -> void:
 			"Le point de vente suit l’accès au secteur %d" % sector)
 
 func _test_gates(sim: Simulation) -> void:
+	sim.state.economy.train_funded = 0
 	for mask in 16:
 		var opened := []
 		for door: Dictionary in Arena.DOORS:
@@ -174,6 +177,7 @@ func _test_depot_pursuit(sim: Simulation) -> void:
 
 func _test_pursuit(sim: Simulation) -> void:
 	sim.state.opened = [1, 2, 3, 4]
+	sim.state.economy.train_funded = Economy.TRAIN_PRICE
 	sim._rebuild_geometry()
 	var target: Dictionary = sim.state.players[1]
 	var positions: Array[Vector2] = [Vector2.ZERO]

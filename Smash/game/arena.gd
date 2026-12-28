@@ -13,6 +13,7 @@ const TRAIN_PANEL := Vector2(41.8, 41.3)
 const TRAIN_HULL := Rect2(48.5, 34.65, 12.5, 3.65)
 const TRAIN_BOARD := Vector2(52.4, 39.5)
 const TRAIN_TRAVEL := 19.0
+const TRAIN_TUNNEL := Rect2(62.5, 33.65, 1, 5.7)
 const MARKET_STALL := Rect2(-15.45, -44.25, 4.9, 1.65)
 const MARKET_STANDS := [Vector2(-20, -38), Vector2(-16, -38), Vector2(-12, -38), Vector2(-8, -38)]
 const PRESTIGE_SITE := Vector2(-3.7, -41)
@@ -107,7 +108,7 @@ const WALL_GROUPS := [
 	# Marché, hangar d’évacuation, ateliers et bunker.
 	[Rect2(-23, -45.5, 22, 1), Rect2(-23.5, -45, 1, 15), Rect2(-1.5, -45, 1, 15),
 		Rect2(-23, -30.5, 1, 1), Rect2(-4, -30.5, 3, 1)],
-	[Rect2(44, 32.5, 19, 1), Rect2(44, 45.5, 19, 1), Rect2(62.5, 33, 1, 13)],
+	[Rect2(44, 32.5, 19, 1), Rect2(44, 45.5, 19, 1), Rect2(62.5, 33, 1, .65), Rect2(62.5, 39.35, 1, 6.65)],
 	[Rect2(-1, 29.5, 3, 1), Rect2(21, 29.5, 3, 1), Rect2(-1.5, 30, 1, 17),
 		Rect2(-1, 46.5, 25, 1), Rect2(23.5, 30, 1, 7), Rect2(23.5, 42, 1, 5)],
 	[Rect2(24, 32.5, 20, 1), Rect2(24, 45.5, 20, 1), Rect2(43.5, 33, 1, 4), Rect2(43.5, 43, 1, 3)]
@@ -218,6 +219,7 @@ static func obstacles(opened: Array, armory_pos: Vector2, include_armory := true
 	for site: Vector2 in [BUNKER_CONSOLE, TRAIN_PANEL + Vector2(0, 1.35)]:
 		result.append(Rect2(site + CONSOLE_FOOTPRINT.position, CONSOLE_FOOTPRINT.size))
 	result.append(TRAIN_HULL)
+	result.append(TRAIN_TUNNEL)
 	if not train_gate_open:
 		result.append(TRAIN_GATE)
 	for door in DOORS:

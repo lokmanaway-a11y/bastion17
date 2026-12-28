@@ -762,6 +762,15 @@ func _test_bosses() -> void:
 		and p.pos != Vector2.ZERO and p.hp < p.max_hp, "La charge repousse sa cible et le mur arrête les deux corps")
 
 func _test_raclure() -> void:
+	var wave_sim := Simulation.new()
+	wave_sim.start({1: {"name": "Ada", "cls": 0}})
+	wave_sim._next_boss = 2
+	wave_sim._large_bosses = ["raclure"]
+	wave_sim._next_dogs = 99
+	wave_sim._next_special_wave = 99
+	wave_sim._prepare_wave()
+	_expect(wave_sim.state.boss_kind == "raclure" and wave_sim._pending.size() == 13,
+		"La manche Raclure contient le boss et la moitié des 24 ennemis de la horde")
 	var sim := _sim()
 	sim.start(SQUAD)
 	var p: Dictionary = sim.state.players[1]

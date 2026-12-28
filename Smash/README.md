@@ -1,6 +1,6 @@
 # Bastion 17
 
-Défends le Quai 17 en solo ou avec trois autres soldats. Dégage une ligne de tir entre les conteneurs, garde une issue pour semer la meute et dépense tes crédits en améliorations ou en accès aux quatre secteurs voisins. Le quai donne accès à quatre annexes. Le marché noir, le casino clandestin, les ateliers et le bunker ouvrent à mesure que l’escouade avance.
+Défends le Quai 17 en solo ou avec trois autres soldats. Dégage une ligne de tir entre les conteneurs, garde une issue pour semer la meute et dépense tes crédits en améliorations ou en accès aux quatre secteurs voisins. Le marché noir, les ateliers et le bunker ouvrent à mesure que l’escouade avance. Pour remporter la partie, alimente le train et évacue l’escouade.
 
 ## Lancer le jeu
 
@@ -11,7 +11,7 @@ Décompresse entièrement l’archive de ton système avant de lancer le jeu. Ch
 - **Windows 64 bits** — Lance `Bastion17.exe`. Laisse `Bastion17.pck` dans le même dossier.
 - **Linux x86-64** — Lance `./Bastion17.x86_64`. Si ton gestionnaire d’archives a perdu les permissions, exécute d’abord `chmod +x Bastion17.x86_64`.
 
-Appuie sur **Échap** pour passer l’introduction du casque. Le pseudo, le réglage du son et le record de manches terminées sont conservés localement dans `user://profile.cfg`.
+Appuie sur **Échap** pour passer l’introduction du casque. Le pseudo, le réglage du son, le record de manches terminées et le coloris choisi pour chaque classe sont conservés localement dans `user://profile.cfg`.
 
 ### Projet source
 
@@ -61,7 +61,7 @@ Dans les deux modes d’hébergement, chacun lance le jeu, entre son pseudo et c
 2. Clique sur **Copier la commande**, colle-la dans un terminal sur le PC hôte et lance-la. Laisse le terminal ouvert pendant la partie.
 
    ```sh
-   cloudflared tunnel --url http://127.0.0.1:27118
+   cloudflared tunnel --protocol http2 --url http://127.0.0.1:27118
    ```
 
 3. L’hôte récupère l’URL HTTPS affichée dans le terminal, clique sur **Copier le code**, colle ce suffixe à la fin de l’adresse et partage le lien avec l’escouade. Par exemple, `https://xxxx.trycloudflare.com#0123abcdef`.
@@ -73,24 +73,22 @@ En ligne, le combat continue quand tu ouvres le menu avec **Échap**. L’hôte 
 
 ## Choisir sa classe
 
+Les quatre classes proposent chacune quatre coloris. Choisis le tien dans le menu, sous la fiche de la classe. Le coloris est visible par l’escouade et sert uniquement à personnaliser ton soldat.
+
 Tu commences avec le pistolet de ta classe. Les coffres d’armes de la Centrale, du Hangar gelé, du Terminal déserté et du Dépôt ferroviaire vendent chacun le palier suivant. Approche-toi à **2,4 m** du coffre d’une annexe ouverte et interagis. Chaque joueur peut acheter une fois par annexe, dans l’ordre de son choix. Les quatre paliers coûtent **450**, **900**, **1 425** et **2 050 crédits**.
 
 | Classe | Départ | Palier 1 | Palier 2 | Palier 3 | Palier 4 |
 | --- | --- | --- | --- | --- | --- |
 | Assaut | M9 | MP7 | AUG A3 | FAMAS | M4A1 |
 | Fusilier | Glock 18 | AKS-74U | AEK-971 | AK-74 | AK-47 |
-| Briseur | Revolver | Mossberg 500 | Benelli M3 | Remington 1100 | SPAS-12 |
 | Éclaireur | G18C | MAC-10 | MP9 | Uzi | MP5 |
-| Tireur | Desert Eagle | SKS | M14 | SVD | M82 |
 | Soutien | FN Five-seveN | P90 | L86 LSW | RPK | M249 |
 
 | Classe | Arme finale | PV | Dégâts par tir | Coups/min | Chargeur | Point fort |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | Assaut | M4A1 | 110 | 28 | 630 | 30 | Précision à moyenne portée |
 | Fusilier | AK-47 | 115 | 46 | 440 | 30 | Impacts puissants |
-| Briseur | SPAS-12 | 145 | 8 × 24 | 104 | 8 | Gerbe de huit plombs à courte portée |
 | Éclaireur | MP5 | 95 | 19 | 950 | 40 | Course et tir très rapides |
-| Tireur | M82 | 100 | 215 | 66 | 8 | Jusqu’à quatre cibles alignées par balle |
 | Soutien | M249 | 150 | 26 | 730 | 100 | Longues rafales et résistance élevée |
 
 ## Survivre aux manches
@@ -136,10 +134,9 @@ Un seul soldat paie le sas. **Toute l’équipe** reçoit son avantage jusqu’�
 | Sud | Terminal déserté | 1 500 | Prime de fin de manche portée à 150 crédits |
 | Ouest | Dépôt ferroviaire | 900 | Dégâts +15 % |
 
-## Marché noir, casino et ateliers
+## Marché noir et ateliers
 
 - **Marché noir**, derrière la Centrale. Le marchand est présent aux manches multiples de cinq. Les coffres personnels coûtent **3 000** crédits en commun, **8 000** en épique, **20 000** en légendaire et **50 000** en cosmique. Le prestige devient accessible après l’ouverture des quatre annexes, l’achat de l’arme finale et la dernière amélioration de chaque catégorie. Chaque niveau ajoute **5 %** aux dégâts de l’arme, jusqu’à **25 %**.
-- **Casino clandestin**, derrière le Hangar gelé. Une mise de **5 000 crédits** à la roulette peut rapporter un coffre, un remboursement de **2 500 crédits** ou un jackpot de **100 000 crédits**. Le jackpot a **1 %** de chances de tomber.
 - **Ateliers du bastion**, derrière le Terminal. Chaque joueur peut contribuer au financement des projets d’équipe par versements de **1 000 crédits**. Le générateur et le bunker s’activent en combat, une fois par manche.
 
 | Projet | Coût total | Effet |
@@ -151,6 +148,13 @@ Un seul soldat paie le sas. **Toute l’équipe** reçoit son avantage jusqu’�
 | Bunker | 100 000 | Protège les soldats dans l’abri pendant 15 secondes après activation sur place |
 
 Les crédits, les améliorations et les sas sont réinitialisés à chaque nouvelle partie.
+
+## Évacuer le bastion
+
+1. Ouvre le **Terminal déserté** et traverse les ateliers pour rejoindre le bunker.
+2. Élimine des zombies dans la zone de charge du bunker. Le compteur est commun à l’escouade et vise **50 zombies en solo**, puis **20 de plus par soldat supplémentaire**.
+3. Une fois le train alimenté, verse des contributions de **1 000 crédits** avec **E** ou **LB** au panneau près de la porte du hangar. La porte s’ouvre quand l’escouade atteint **30 000 crédits**.
+4. Rejoins le train et appuie sur **E** ou **LB** pour faire partir toute l’escouade. L’écran de victoire apparaît après le départ.
 
 ## Bonus au sol
 
@@ -194,9 +198,7 @@ Le **tir arrière** ajoute une salve à l’opposé de ta visée à **50 %** des
 | --- | --- |
 | M4A1 | Dégâts +45 %, portée +20 % |
 | AK-47 | Dégâts +55 %, dispersion −38 % |
-| SPAS-12 | Dégâts par plomb +25 %, quatre plombs supplémentaires |
 | MP5 | Dégâts +20 %, cadence +32 %, portée +35 % |
-| M82 | Dégâts +50 %, deux cibles supplémentaires traversées |
 | M249 | Dégâts +20 %, 35 cartouches supplémentaires, durée du rechargement −40 % |
 
 La roulade se déclenche avec **Maj** ou **B**, suit le déplacement ou la visée si tu es immobile, et permet d’esquiver les attaques pendant **0,38 s**. Le tir est suspendu pendant cette durée. L’intervalle entre deux roulades est de **4,5 s**. L’arme en or et la roulade restent acquises jusqu’à la mort définitive.

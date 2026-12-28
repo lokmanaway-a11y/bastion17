@@ -197,6 +197,9 @@ func fx(events: Array) -> void:
 func _draw() -> void:
 	if _state.is_empty() or not _state.players.has(_local_id):
 		return
+	if _state.phase == "escaping":
+		_departure()
+		return
 	var p: Dictionary = _state.players[_local_id]
 	var unit: Dictionary = Catalog.CLASSES[p.cls]
 	var hurt := clampf(p.hurt/0.3,0.0,1.0)
@@ -225,6 +228,19 @@ func _draw() -> void:
 		_aim(p,over_upgrade)
 		if _combo_count >= 2:
 			_combo()
+
+
+func _departure() -> void:
+	var cx := size.x * .5
+	var y := PADDING
+	var width := 286.0
+	var progress := Economy.escape_progress(_state)
+	var tint := Economy.TRAIN_COLOR
+	cut(Rect2(cx - width * .5,y,width,58),DARK,8,tint)
+	txt(cx,y+24,"TRAIN EN PARTANCE",bold,23,tint,.5)
+	txt(cx,y+44,"Évacuation de l’escouade",body,16,WHITE,.5)
+	slab(cx - width * .5,y+55,width,3,HAIR)
+	slab(cx - width * .5,y+55,width*progress,3,tint)
 
 
 func _vignette(alpha: float) -> void:
@@ -320,8 +336,9 @@ func _radar(p: Dictionary) -> void:
 	var y := PADDING
 	var origin := Vector2(x+MAP_SIZE.x*.5,y+MAP_SIZE.y*.5-10)-Arena.BOUNDS.get_center()*MAP_SCALE
 	cut(Rect2(Vector2(x,y),MAP_SIZE),Color("04131bdd"),11)
+	var gate_open := Economy.train_gate_open(_state)
 	for i in Arena.ROOMS.size():
-		var accessible := Arena.room_is_open(i,_state.opened)
+		var accessible := Arena.room_is_open(i,_state.opened) and (i != Arena.TRAIN_HANGAR or gate_open)
 		var color := Color("244751") if accessible else Color("132833")
 		if accessible and i >= Arena.MARKET:
 			color = color.lerp(Arena.ROOMS[i].tint,.21)
@@ -339,6 +356,17 @@ func _radar(p: Dictionary) -> void:
 		if not Arena.link_is_open(link,_state.opened):
 			var r := Rect2(origin + link.rect.position*MAP_SCALE,link.rect.size*MAP_SCALE)
 			draw_rect(r.grow(0.8),AMBER)
+	if Arena.room_is_open(Arena.BUNKER,_state.opened):
+		var tint := Economy.TRAIN_COLOR
+		if not Economy.train_charged(_state):
+			var chamber := Rect2(origin + Arena.TRAIN_CHAMBER.position*MAP_SCALE,Arena.TRAIN_CHAMBER.size*MAP_SCALE)
+			draw_rect(chamber,Color(tint,.6),false,1.0)
+		var station := Arena.TRAIN_BOARD
+		if not gate_open:
+			var gate := Rect2(origin + Arena.TRAIN_GATE.position*MAP_SCALE,Arena.TRAIN_GATE.size*MAP_SCALE)
+			draw_rect(gate.grow(.8),tint)
+			station = Arena.TRAIN_PANEL
+		draw_arc(origin + station*MAP_SCALE,4.0,0.0,TAU,4,tint,2.0,true)
 	for sector in range(1,Arena.WEAPON_SITES.size()):
 		if not Arena.room_is_open(sector,_state.opened):
 			continue
@@ -346,7 +374,7 @@ func _radar(p: Dictionary) -> void:
 		var used: bool = p.get("weapon_annexes",{}).has(sector)
 		draw_rect(Rect2(at-Vector2(3.5,2.5),Vector2(7,5)),INK)
 		draw_rect(Rect2(at-Vector2(3.0,2.0),Vector2(6,4)),FADED if used else Loot.CHEST_COLOR,not used)
-	var stations := {Arena.MARKET: Economy.MERCHANT_SITE, Arena.CASINO: Economy.CASINO_SITE,
+	var stations := {Arena.MARKET: Economy.MERCHANT_SITE,
 		Arena.WORKSHOP: Arena.ROOMS[Arena.WORKSHOP].sign, Arena.BUNKER: Economy.BUNKER_SITE}
 	for sector in stations:
 		if Arena.room_is_open(sector,_state.opened):
@@ -386,6 +414,8 @@ func _economy_status(p: Dictionary) -> void:
 	var has_map: bool = p.minimap and not _state.get("wendigo_active",false)
 	var y := PADDING+(MAP_SIZE.y if has_map else 35.0)+7.0
 	var right := size.x-PADDING
+	_train_objective(right,y,data)
+	y += 55.0
 	if data.radar_wave > 0 and not data.radar_kind.is_empty():
 		var radar: Dictionary = Economy.PROJECTS.radar
 		cut(Rect2(right-236,y,236,48),DARK,6,radar.color)
@@ -403,6 +433,36 @@ func _economy_status(p: Dictionary) -> void:
 			label = "Protégé dans le bunker" if Economy.is_protected(_state,p.pos) else "Bunker ouvert"
 		_economy_card(right,y,label,"%02d s" % ceili(left),project.color,left/duration)
 		y += 35.0
+
+
+func _train_objective(right: float, y: float, data: Dictionary) -> void:
+	var label := "Ouvrir le Terminal"
+	var count := ""
+	var progress := 0.0
+	if Arena.room_is_open(Arena.BUNKER,_state.opened):
+		if not Economy.train_charged(_state):
+			label = "Zombies au bunker"
+			count = "%d / %d" % [data.train_kills,data.train_goal]
+			progress = float(data.train_kills) / data.train_goal
+		elif not Economy.train_gate_open(_state):
+			label = "Financer la porte"
+			count = "%d / %d" % [data.train_funded,Economy.TRAIN_PRICE]
+			progress = float(data.train_funded) / Economy.TRAIN_PRICE
+		else:
+			label = "Porte ouverte · Embarquer"
+			progress = 1.0
+	var tint := Economy.TRAIN_COLOR
+	var width := 236.0
+	var x := right-width
+	cut(Rect2(x,y,width,48),DARK,6,tint)
+	txt(x+11,y+17,"TRAIN D’ÉVACUATION",mono,13,tint)
+	var label_width := width-22.0
+	if not count.is_empty():
+		txt(right-11,y+36,count,mono,12,WHITE,1)
+		label_width -= span(mono,12,count)+8.0
+	txt(x+11,y+37,label,body,16,WHITE,0,label_width)
+	slab(x,y+46,width,2,HAIR)
+	slab(x,y+46,width*clampf(progress,0.0,1.0),2,tint)
 
 
 func _economy_card(right: float, y: float, label: String, status: String, color: Color, fill: float) -> void:
@@ -826,34 +886,6 @@ func _station_prompt(p: Dictionary, station: Dictionary, cx: float, by: float) -
 		slab(box.position.x,box.end.y-3,box.size.x*ratio,3,tint.lerp(WHITE,pulse))
 		if pulse > 0.0:
 			txt(box.end.x-11,box.position.y-7-(1-pulse)*12,"+%d" % _funding_paid,mono,14,Color(tint,pulse),1)
-	if Arena.room_at(p.pos) == Arena.CASINO:
-		_casino_result(cx,box.position.y-12)
-
-
-func _casino_result(cx: float, bottom: float) -> void:
-	var casino: Dictionary = _state.economy
-	var age: float = _state.time-casino.casino_at
-	if casino.casino_result.is_empty() or age >= 4.0:
-		return
-	var tint: Color = Arena.ROOMS[Arena.CASINO].tint
-	var label := "ROULETTE EN COURS"
-	if age >= .45:
-		match casino.casino_result:
-			"empty": label = "Aucun gain"
-			"refund": label = "Remboursement · +%d crédits" % Economy.CASINO_REFUND
-			"jackpot": label = "Jackpot · +%d crédits" % Economy.CASINO_JACKPOT
-			_:
-				var rarity: Dictionary = Loot.RARITIES[casino.casino_result]
-				label = "Coffre " + rarity.name
-				tint = rarity.color
-	var width := maxf(208.0,span(bold,20,label)+59.0)
-	var box := Rect2(cx-width*.5,bottom-34,width,34)
-	var alpha := minf(1.0,(4.0-age)*3.0)
-	cut(box,Color(DARK,alpha),6,Color(tint,alpha))
-	var center := Vector2(box.position.x+18,box.position.y+17)
-	draw_arc(center,8,age*14.0,age*14.0+TAU*.76,20,Color(tint,alpha),2,true)
-	txt(box.position.x+34,box.position.y+24,label,bold,20,Color(tint,alpha),0,width-44)
-
 
 func _seconds(value: float) -> String:
 	return str(roundi(value)) if is_equal_approx(value,roundf(value)) else ("%.1f" % value).replace(".",",")

@@ -47,7 +47,7 @@ static func build(parent: Node3D) -> void:
 		parent.add_child(item)
 	for prop: Dictionary in Arena.EXTERIOR_PROPS:
 		var footprint: Rect2 = prop.rect
-		var turn := prop.kind == "pickup" or prop.kind == "armored_pickup"
+		var turn: bool = prop.kind == "pickup" or prop.kind == "armored_pickup"
 		var dimensions := Vector2(footprint.size.y, footprint.size.x) if turn else footprint.size
 		obstacle(parent, prop.kind, footprint, PI * .5 if turn else 0.0, dimensions)
 

@@ -70,7 +70,7 @@ func _ready() -> void:
 	Blizzard.build(self, Arena.ROOMS[2].cells)
 
 func _floor() -> void:
-	_floor_tile(Rect2(-67, -54, 134, 108), -0.29, -1)
+	_floor_tile(Rect2(-67, -54, 153, 108), -0.29, -1)
 	for index in Arena.ROOMS.size():
 		var material := ShaderMaterial.new()
 		material.shader = FLOOR

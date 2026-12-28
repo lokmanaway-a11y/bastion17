@@ -10,7 +10,7 @@ var _failures := 0
 
 func _initialize() -> void:
 	_test_market_and_prestige()
-	_test_casino()
+	_test_train()
 	_test_projects()
 	print("Économie du bastion — %d contrôles, %d échecs." % [_checks, _failures])
 	quit(int(_failures > 0))
@@ -84,37 +84,58 @@ func _test_market_and_prestige() -> void:
 	_interact(sim, 1, Economy.PRESTIGE_SITE)
 	_expect(p.cash == initial and p.weapon_prestige == 5, "Le prestige s’arrête au cinquième palier")
 
-func _test_casino() -> void:
-	var frequencies := {}
-	for roll in range(1, 101):
-		var outcome := Economy.casino_result(roll)
-		frequencies[outcome] = frequencies.get(outcome, 0) + 1
-	_expect(frequencies == Economy.CASINO_ODDS, "La roulette distribue 100 résultats selon le barème")
+func _test_train() -> void:
 	var sim := _simulation()
-	var p: Dictionary = sim.state.players[1]
-	p.cash = 4999
-	_interact(sim, 1, Economy.CASINO_SITE)
-	_expect(p.cash == 4999 and sim.state.economy.casino_result.is_empty(), "Mise refusée sans 5 000 crédits")
-	var first_seeds := {}
-	var rng := RandomNumberGenerator.new()
-	for seed_value in 1500:
-		rng.seed = seed_value
-		var outcome := Economy.casino_result(rng.randi_range(1, 100))
-		if not first_seeds.has(outcome):
-			first_seeds[outcome] = seed_value
-	for outcome: String in Economy.CASINO_ODDS:
-		_expect(first_seeds.has(outcome), "Le tirage peut produire %s" % outcome)
-		if not first_seeds.has(outcome):
-			continue
-		sim._rng.seed = first_seeds[outcome]
-		p.cash = 5000
-		_interact(sim, 1, Economy.CASINO_SITE)
-		_expect(sim.state.economy.casino_result == outcome, "La roulette publie le résultat %s" % outcome)
-		match outcome:
-			"empty": _expect(p.cash == 0, "Perte de la mise")
-			"refund": _expect(p.cash == 2500, "Remboursement partiel de 2 500")
-			"jackpot": _expect(p.cash == 100000, "Versement du jackpot de 100 000")
-			_: _expect(p.cash == 0 and sim.events.back().rarity == outcome, "Coffre personnel de la rareté gagnée")
+	var state := sim.state
+	var p: Dictionary = state.players[1]
+	var q: Dictionary = state.players[2]
+	var bunker_spawn := Vector2(30, 35.6)
+	var goal: int = state.economy.train_goal
+	_expect(goal == 70, "Deux soldats doivent charger le train avec 70 zombies")
+	var solo := Simulation.new()
+	solo.start({1: {"name": "Ada", "cls": 0}})
+	_expect(solo.state.economy.train_goal == 50, "Le seuil en solo est de 50 zombies")
+	sim._spawn("zombie", [p, q], Vector2.ZERO)
+	sim._damage_enemy(1, sim._serial, 100000)
+	sim._spawn("dog", [p, q], bunker_spawn)
+	sim._damage_enemy(2, sim._serial, 100000)
+	_expect(state.economy.train_kills == 0, "Les chiens et les morts hors du bunker n’alimentent pas le train")
+	p.cash = 30000
+	q.cash = 30000
+	_interact(sim, 1, Arena.TRAIN_PANEL)
+	_interact(sim, 1, Arena.TRAIN_BOARD)
+	_expect(p.cash == 30000 and not state.escaped and state.economy.train_funded == 0,
+		"Le train doit être chargé avant paiement ou départ")
+	for index in goal:
+		sim._spawn("runner" if index % 2 == 0 else "zombie", [p, q], bunker_spawn)
+		sim._damage_enemy(1 + index % 2, sim._serial, 100000)
+	_expect(Economy.train_charged(state) and state.economy.train_kills == goal
+		and sim.events.any(func(event: Dictionary): return event.type == "train_charged"),
+		"Les éliminations des deux joueurs alimentent la même jauge")
+	_interact(sim, 2, Arena.TRAIN_BOARD)
+	_expect(not state.escaped, "L’embarquement attend l’ouverture de la porte")
+	var before: int = p.cash + q.cash
+	for index in 29:
+		_interact(sim, 1 + index % 2, Arena.TRAIN_PANEL)
+	var gate := Arena.TRAIN_GATE.get_center()
+	_expect(not Economy.train_gate_open(state) and sim._cast(gate - Vector2(2, 0), Vector2(4, 0), 1.0) < 1.0,
+		"Le sas reste solide tant que son financement est incomplet")
+	_interact(sim, 2, Arena.TRAIN_PANEL)
+	_expect(Economy.train_gate_open(state) and p.cash + q.cash == before - 30000
+		and sim._cast(gate - Vector2(2, 0), Vector2(4, 0), 1.0) == 1.0,
+		"Trente versements collectifs de 1 000 crédits ouvrent le passage")
+	before = p.cash + q.cash
+	_interact(sim, 1, Arena.TRAIN_PANEL)
+	_expect(p.cash + q.cash == before, "La porte ouverte ne prélève plus de crédits")
+	q.pos = Vector2.ZERO
+	state.phase = "fight"
+	_interact(sim, 1, Arena.TRAIN_BOARD)
+	_expect(state.phase == "escaping" and state.escaped and sim.events.back().type == "train_departure",
+		"L’embarquement lance le départ synchronisé de l’escouade")
+	sim.step(Economy.TRAIN_ESCAPE_DURATION * .5, {})
+	_expect(state.phase == "escaping" and Economy.train_displacement(state) > 0.0, "Le train avance pendant le départ")
+	sim.step(Economy.TRAIN_ESCAPE_DURATION * .5, {})
+	_expect(state.phase == "over" and state.escaped and state.players.size() == 2, "La partie s’achève sur une victoire commune")
 
 func _test_projects() -> void:
 	var sim := _simulation()

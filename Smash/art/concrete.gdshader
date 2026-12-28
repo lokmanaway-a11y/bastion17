@@ -105,12 +105,12 @@ void fragment() {
 		base *= .82 + weathered * .25 - seam_at(tiles, .023) * .28;
 		glow = .15;
 	} else if (sector == 6) {
-		vec2 carpet = vec2(world.x + world.y, world.y - world.x) * .65;
-		float pattern = seam_at(carpet, .024);
-		base = mix(vec3(.17, .082, .165), vec3(.29, .156, .231), patches);
-		base += pattern * vec3(.09, .028, .077);
-		base *= .9 + weathered * .23;
-		glow = .28;
+		vec2 service_bay = world / vec2(3.1, 2.4);
+		float seam = seam_at(service_bay, .018);
+		float ballast = 1.0 - smoothstep(1.7, 2.45, abs(world.y - 36.475));
+		vec3 aggregate = vec3(.141, .133, .116) * (.66 + .66 * grain(floor(world * 11.0)));
+		vec3 concrete = vec3(.23, .216, .186) * (.79 + patches * .40 + weathered * .25 - seam * .35);
+		base = mix(concrete, aggregate, ballast);
 	} else if (sector == 7 || sector == 8) {
 		vec2 slabs = world / vec2(3.0, 2.3);
 		float marks = seam_at(slabs, .016);

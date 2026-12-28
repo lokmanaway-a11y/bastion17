@@ -157,3 +157,64 @@ static func _station_sign(parent: Node3D, label: String, position: Vector3,
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sign.position = position
 	parent.add_child(sign)
+
+static func build_escape_train(parent: Node3D) -> Node3D:
+	var hull := Arena.TRAIN_HULL
+	var at := hull.get_center()
+	var tunnel := Arena.TRAIN_TUNNEL
+	var iron := Color("242e31")
+	var slate := Color("526066")
+	var ember := Color("e2ad61")
+	var window := Color("8ed5d100")
+	var tracks := Shape.new()
+	for i in 41:
+		tracks.box(Vector3(45.2 + i * .72, .033, at.y), Vector3(.20, .06, 3.2), Color("695743"), .027)
+	for side in [-1, 1]:
+		tracks.box(Vector3(59.6, .08, at.y + side * 1.18), Vector3(29.5, .079, .105), slate, .02)
+		tracks.box(Vector3(59.6, .123, at.y + side * 1.18), Vector3(29.5, .022, .078), slate.lightened(.3), .008)
+	for i in 23:
+		tracks.box(Vector3(46.4 + i * .57, .025, 39.02), Vector3(.23, .028, .52), ember, .006, Basis(Vector3.UP, .54))
+	tracks.place(parent, false)
+	var portal := Shape.new()
+	var x := tunnel.get_center().x
+	portal.box(Vector3(x + 2.5, .035, at.y), Vector3(5.2, .07, 5.7), iron, .0)
+	for side in [-1, 1]:
+		portal.box(Vector3(x + 2.5, 1.72, at.y + side * 2.65), Vector3(5.4, 3.44, .47), slate, .09)
+		portal.box(Vector3(x + 2.5, 2.75, at.y + side * 2.29), Vector3(5.6, .075, .12), ember, .012)
+	portal.box(Vector3(x + 2.65, 3.58, at.y), Vector3(5.78, .54, 5.75), iron, .10)
+	portal.box(Vector3(x + 5.65, 1.8, at.y), Vector3(.54, 3.6, 5.54), Color("111b20"), .07)
+	portal.place(parent)
+
+	var unit := Node3D.new()
+	unit.name = "TrainDEvacuation"
+	parent.add_child(unit)
+	unit.position = Vector3(at.x, 0, at.y)
+	var model := Shape.new()
+	model.box(Vector3(-.12, .43, 0), Vector3(12.25, .48, 3.46), iron, .16)
+	model.box(Vector3(-1.07, 1.48, 0), Vector3(10.27, 1.83, 3.54), Color("965632"), .26)
+	model.box(Vector3(-1.08, 2.45, 0), Vector3(10.02, .44, 3.45), slate, .2)
+	model.box(Vector3(4.79, 1.12, 0), Vector3(2.82, 1.1, 3.34), Color("ac7551"), .28)
+	model.box(Vector3(5.99, .53, 0), Vector3(.47, .39, 3.28), slate, .08)
+	for side in [-1, 1]:
+		for px in [-4.8, -3.72, 2.2, 3.22]:
+			model.tube(Vector3(px, .408, side * 1.21), Vector3(px, .408, side * 1.40), .365, iron, 14)
+			model.tube(Vector3(px, .408, side * 1.40), Vector3(px, .408, side * 1.43), .236, slate, 12)
+		var z: float = side * 1.765
+		model.box(Vector3(-1.1, .95, z), Vector3(9.92, .16, .08), ember, .025)
+		for px in [-5.16, -3.89, -.84, 1.03, 2.87]:
+			model.box(Vector3(px, 1.83, z), Vector3(1.06, .65, .063), iron, .09)
+			model.box(Vector3(px, 1.86, z + side * .04), Vector3(.89, .48, .026), window, .06)
+		model.box(Vector3(-2.31, 1.49, z), Vector3(1.35, 1.71, .074), iron, .063)
+		for dx in [-.29, .29]:
+			model.box(Vector3(-2.31 + dx, 1.48, z + side * .045), Vector3(.54, 1.52, .056), slate, .045)
+			model.box(Vector3(-2.31 + dx, 1.76, z + side * .083), Vector3(.37, .63, .024), window, .028)
+		model.box(Vector3(-2.31, .48, z), Vector3(1.45, .16, .12), ember, .032)
+		model.tube(Vector3(6.11, 1.12, side * .99), Vector3(6.23, 1.12, side * .99), .18, Color("fff0b400"), 12)
+	model.box(Vector3(4.06, 1.97, 0), Vector3(.09, .69, 2.93), iron, .13)
+	for side in [-1, 1]:
+		model.box(Vector3(4.12, 1.98, side * .68), Vector3(.04, .50, 1.19), window, .09)
+	for i in 5:
+		model.box(Vector3(4.64 + i * .215, 1.67, 0), Vector3(.068, .034, 2.20), iron, .01)
+	model.place(unit)
+	_station_sign(unit, "BASTION 17", Vector3(-2, 2.75, .1), Color("ffe6bf"), .011)
+	return unit

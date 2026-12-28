@@ -247,8 +247,9 @@ func run():
 			"Le soldat en jeu conserve le coloris choisi")
 		expect(is_equal_approx(game.world.sight._radius,game.world.sight.BASE_RADIUS*.8),"Rayon initial réduit de 20 %")
 		expect(s.armory_pos in Arena.ARMORY_SITES,"L’hôte choisit un emplacement prévu")
-		if cls < Arena.ARMORY_SITES.size():
-			_check_armory_site(s,p,Arena.ARMORY_SITES[cls])
+		var site_index := Catalog.SELECTABLE_CLASSES.find(cls)
+		if site_index < Arena.ARMORY_SITES.size():
+			_check_armory_site(s,p,Arena.ARMORY_SITES[site_index])
 		var total: int = p.mag
 		s.freeze = 99
 		step(ceili(float(s.timer)/DT)+1)

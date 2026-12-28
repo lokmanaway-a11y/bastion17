@@ -108,7 +108,7 @@ Les dégâts personnels s’additionnent par niveau à raison de +15 % de la bas
 2. Cliquer sur **Copier la commande** dans le salon, ou exécuter manuellement cette commande sur le PC hôte. Garder le terminal ouvert.
 
    ```sh
-   cloudflared tunnel --url http://127.0.0.1:27118
+   cloudflared tunnel --protocol http2 --url http://127.0.0.1:27118
    ```
 
 3. Récupérer l’URL HTTPS `trycloudflare.com` affichée par le terminal. Avec **Copier le code**, ajouter `#` et le code du salon à l’URL. Exemple fictif `https://xxxx.trycloudflare.com#0123abcdef`.

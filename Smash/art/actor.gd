@@ -84,17 +84,7 @@ func setup(key:String, data:Dictionary, entity_id := 0):
 	size_factor = 1.88 if kind=="boss" else (.88 if kind=="runner" else 1.0)
 	var hero := kind=="soldier"
 	var elite := kind=="elite"
-	if not cache.has(id):
-		var models := []
-		if hero or elite:
-			var col:Color = Color("ce5254") if elite else Catalog.CLASSES[cls].color
-			models = [Soldier.torso(cls,col,false,false,true) if elite else null,
-				Soldier.helmet(col,cls,elite),Soldier.leg(-1,col),Soldier.leg(1,col)]
-			if elite:
-				weapon_cache[id] = Soldier.weapon(cls,col)
-		else:
-			models = _infected(kind)
-		cache[id] = models
+	_cache_body(kind, cls)
 	model.scale = Vector3.ONE*size_factor
 	torso.mesh = cache[id][0]
 	hat.mesh = cache[id][1]
@@ -228,18 +218,37 @@ func muzzle_position() -> Vector2:
 	var point := weapon.to_global(Vector3(0,0,Soldier.weapon_length(cls,weapon_stage)))
 	return Vector2(point.x,point.z)
 
+static func prepare_soldier(class_id: int) -> void:
+	_cache_body("soldier", class_id)
+	_cache_weapon(class_id, 0)
+
+static func _cache_body(key: String, class_id: int) -> void:
+	var id := key + str(class_id)
+	if cache.has(id):
+		return
+	if key in ["soldier", "elite"]:
+		var elite := key == "elite"
+		var color: Color = Color("ce5254") if elite else Catalog.CLASSES[class_id].color
+		cache[id] = [Soldier.torso(class_id, color, false, false, true) if elite else null,
+			Soldier.helmet(color, class_id, elite), Soldier.leg(-1, color), Soldier.leg(1, color)]
+		if elite:
+			weapon_cache[id] = Soldier.weapon(class_id, color)
+	else:
+		cache[id] = _infected(key)
+
+static func _cache_weapon(class_id: int, stage: int) -> void:
+	var key := Vector2i(class_id, stage)
+	if not weapon_poses.has(key):
+		var accent: Color = Catalog.CLASSES[class_id].color
+		weapon_poses[key] = [Soldier.torso(class_id, accent, false, false, false, stage), Soldier.weapon(class_id, accent, stage)]
+
 func _update_weapon_stage(stage: int):
 	stage = clampi(stage,0,Catalog.FINAL_WEAPON_STAGE)
 	if stage == weapon_stage:
 		return
 	weapon_stage = stage
-	var key := Vector2i(cls,stage)
-	if not weapon_poses.has(key):
-		var accent: Color = Catalog.CLASSES[cls].color
-		weapon_poses[key] = [
-			Soldier.torso(cls,accent,false,false,false,stage),
-			Soldier.weapon(cls,accent,stage),
-		]
+	var key := Vector2i(cls, stage)
+	_cache_weapon(cls, stage)
 	torso.mesh = weapon_poses[key][0]
 	weapon.mesh = weapon_poses[key][1]
 	muzzle = Soldier.weapon_length(cls,stage)+.36

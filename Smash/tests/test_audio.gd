@@ -118,6 +118,41 @@ func _run() -> void:
 	game._render(1.0 / 60.0)
 	_expect(not sound._wendigo_cry.playing, "Une apparition en mode muet ne se rejoue pas")
 	state.wendigo_active = false
+	var local: Dictionary = state.players[1]
+	state.enemies[9001] = {"kind": "white_lady", "pos": local.pos + Vector2(8.0, 0.0), "windup": 0.0}
+	sound.render(state, 1, 1.0 / 60.0)
+	voice = sound._pool[posmod(sound._cursor - 1, sound.VOICES)]
+	_expect(voice.playing and voice.stream == sound._sounds.white_lady_cry and is_equal_approx(voice.stream.get_length(), 1.5), "Un snapshot déclenche le cri de la Dame Blanche à son apparition")
+	_expect(voice.volume_db == sound.white_lady_cry_db and voice.position.x > root.get_visible_rect().get_center().x, "Le cri est réglable et orienté vers son apparition")
+	await physics_frame
+	await physics_frame
+	sound.render(state, 1, 0.0)
+	_expect(voice.stream_paused, "Le cri de la Dame Blanche suit la pause solo")
+	game._command("mute", {"muted": true})
+	_expect(not voice.playing, "Le mute coupe le cri déjà lancé")
+	state.enemies[9002] = state.enemies[9001].duplicate()
+	var cursor: int = sound._cursor
+	sound.render(state, 1, 1.0 / 60.0)
+	game._command("mute", {"muted": false})
+	sound.render(state, 1, 1.0 / 60.0)
+	_expect(sound._last_white_lady == 9002 and sound._cursor == cursor, "Les mêmes apparitions et celles déjà vues en mode muet ne se rejouent pas")
+	state.enemies.erase(9001)
+	state.enemies.erase(9002)
+	var previous_stage: int = local.weapon_stage
+	local.weapon_stage += 1
+	local.weapon_annexes[1] = true
+	sound.render(state, 1, 1.0 / 60.0)
+	voice = sound._pool[posmod(sound._cursor - 1, sound.VOICES)]
+	_expect(voice.playing and voice.stream == sound._sounds.latch, "Le changement d’arme joue dès le snapshot d’achat")
+	cursor = sound._cursor
+	sound.render(state, 1, 1.0 / 60.0)
+	sound.fx([{"type": "economy_payment", "id": 2}])
+	_expect(sound._cursor == cursor, "État d’achat inchangé et dépenses des alliés silencieux")
+	sound.fx([{"type": "economy_payment", "id": 1}])
+	voice = sound._pool[posmod(sound._cursor - 1, sound.VOICES)]
+	_expect(voice.playing and voice.stream == sound._sounds.click, "Une dépense locale émet un clic")
+	local.weapon_stage = previous_stage
+	local.weapon_annexes.erase(1)
 	state.throwables[21] = {"kind": "decoy", "armed": true, "ttl": 9.5, "pos": Vector2.ONE}
 	game._render(1.0 / 60.0)
 	_expect(sound._decoys.has(21) and sound._decoys[21].playing, "Un leurre détecté dans le snapshot démarre le fichier fourni")

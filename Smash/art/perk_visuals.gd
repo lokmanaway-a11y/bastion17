@@ -10,6 +10,7 @@ const GREEN := Color("95efb0")
 const VIOLET := Color("afb0ff")
 static var meshes := {}
 static var hologram_material: ShaderMaterial
+static var status_materials := {}
 
 static func hologram(record: Dictionary) -> Node3D:
 	var cls: int = record.cls
@@ -71,7 +72,9 @@ static func status(actor: Node3D, key: String, enabled: bool, color: Color, cloc
 		halo.name = key
 		actor.add_child(halo)
 	halo.visible = true
-	halo.material_override.albedo_color = Color(color, .72)
+	if not status_materials.has(color):
+		status_materials[color] = _light(color, .72)
+	halo.material_override = status_materials[color]
 	halo.position.y = height + sin(clock * 5.0) * .075
 	halo.scale = Vector3(.61, 1, .61)
 	halo.rotation.y = clock * 1.7
@@ -89,9 +92,14 @@ static func ripple(parent: Node3D, pos: Vector2, radius: float, color: Color) ->
 static func tracer(parent: Node3D, start: Vector3, end: Vector3, color: Color, width := .026) -> void:
 	if start.distance_squared_to(end) < .001:
 		return
-	var model := Shapes.new()
-	model.beam(start, end, width, width, Color.WHITE)
-	var beam := _part(model.mesh())
+	if not meshes.has("tracer"):
+		var model := Shapes.new()
+		model.beam(Vector3.ZERO, Vector3.UP, 1, 1, Color.WHITE)
+		meshes.tracer = model.mesh()
+	var beam := _part(meshes.tracer)
+	var delta := end - start
+	var orientation := Basis(Quaternion(Vector3.UP, delta.normalized()))
+	beam.transform = Transform3D(orientation.scaled_local(Vector3(width, delta.length(), width)), start)
 	beam.material_override = _light(color, .78)
 	parent.add_child(beam)
 	var motion := beam.create_tween()

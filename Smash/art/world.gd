@@ -3,6 +3,7 @@ const Arena = preload("res://game/arena.gd")
 const Catalog = preload("res://game/catalog.gd")
 const Hangar = preload("res://art/hangar.gd")
 const Actor = preload("res://art/actor.gd")
+const Folklore = preload("res://art/folklore.gd")
 const Quay = preload("res://art/quay.gd")
 const Markers = preload("res://art/markers.gd")
 const Shapes = preload("res://art/shapes.gd")
@@ -58,6 +59,7 @@ func _ready():
 	markers.heroes = heroes
 	markers.mobs = mobs
 	get_viewport().size_changed.connect(_resize)
+	get_tree().process_frame.connect(_warm_play_assets, CONNECT_ONE_SHOT)
 
 func _resize():
 	if in_menu:
@@ -84,6 +86,26 @@ func show_menu(cls:int,squad:Array[int] = []):
 	sun.directional_shadow_max_distance = 23.0
 	_resize()
 
+func _prepare_quay() -> void:
+	if quay == null:
+		quay = Quay.new()
+		quay.hide()
+		add_child(quay)
+
+func _warm_play_assets(step := -1) -> void:
+	if not in_menu:
+		return
+	if step < 0:
+		_prepare_quay()
+	elif step < Catalog.CLASSES.size():
+		Actor.prepare_soldier(step)
+	elif step == Catalog.CLASSES.size():
+		Folklore.prepare("white_lady")
+	else:
+		Folklore.prepare("draugr")
+		return
+	get_tree().process_frame.connect(_warm_play_assets.bind(step + 1), CONNECT_ONE_SHOT)
+
 func show_game():
 	in_menu = false
 	hangar.visible = false
@@ -94,9 +116,7 @@ func show_game():
 	sun.rotation_degrees = Vector3(-44,-52,0)
 	sun.directional_shadow_max_distance = 64.0
 
-	if not quay:
-		quay = Quay.new()
-		add_child(quay)
+	_prepare_quay()
 	quay.visible = true
 	quay.set_open([],0.0)
 	for node in active.get_children():

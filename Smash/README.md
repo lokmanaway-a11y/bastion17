@@ -1,6 +1,6 @@
 # Bastion 17
 
-Défends le Quai 17 en solo ou avec trois autres soldats. Dégage une ligne de tir entre les conteneurs, garde une issue pour semer la meute et dépense tes crédits en améliorations ou en accès aux quatre secteurs voisins. La carte est fixe et relie le quai à une centrale, un hangar pris dans la tempête, un terminal abandonné et un dépôt ferroviaire.
+Défends le Quai 17 en solo ou avec trois autres soldats. Dégage une ligne de tir entre les conteneurs, garde une issue pour semer la meute et dépense tes crédits en améliorations ou en accès aux quatre secteurs voisins. Le quai donne accès à quatre annexes. Le marché noir, le casino clandestin, les ateliers et le bunker ouvrent à mesure que l’escouade avance.
 
 ## Lancer le jeu
 
@@ -30,15 +30,16 @@ Déplace la souris pour viser. Clique pour tirer ou maintiens le bouton gauche p
 | Souris | Stick droit | Viser |
 | Clic gauche | RT | Tirer. Maintiens le bouton pour enchaîner les coups |
 | R | X | Recharger |
-| E | LB | Acheter un sas à 2,5 m |
+| E | LB | Acheter un sas à 2,5 m ou utiliser un coffre d’armes ou un poste à portée |
 | E maintenu | LB maintenu | Réanimer un allié à 2,2 m |
 | Tab | Clic du stick gauche | Afficher ou masquer le panneau d’améliorations |
 | 1 à 4 | Croix ↑ → ↓ ← | Acheter vitesse, cadence, perforation ou dégâts lorsque le panneau est ouvert |
 | 5 à 7 | LT + croix ↑ → ↓ | Acheter visière, torse ou jambières à l’armurerie |
-| Maj | B | Faire une roulade après avoir débloqué la capacité |
+| Maj | B | Activer la capacité cosmique équipée, roulade comprise |
+| C | — | Changer de capacité cosmique équipée |
 | G | RB | Lancer une grenade explosive |
 | H | Y | Lancer le leurre Gros Bébé |
-| V | — | Attaquer au couteau |
+| V ou clic droit | — | Attaquer au couteau |
 | Échap | Menu | Ouvrir le menu, couper ou rétablir le son, reprendre ou quitter |
 | F11 | Clic du stick droit | Basculer entre fenêtre et plein écran |
 
@@ -72,16 +73,16 @@ En ligne, le combat continue quand tu ouvres le menu avec **Échap**. L’hôte 
 
 ## Choisir sa classe
 
-Ton arme évolue automatiquement au début des manches **1, 4, 7 et 10**.
+Tu commences avec le pistolet de ta classe. Les coffres d’armes de la Centrale, du Hangar gelé, du Terminal déserté et du Dépôt ferroviaire vendent chacun le palier suivant. Approche-toi à **2,4 m** du coffre d’une annexe ouverte et interagis. Chaque joueur peut acheter une fois par annexe, dans l’ordre de son choix. Les quatre paliers coûtent **450**, **900**, **1 425** et **2 050 crédits**.
 
-| Classe | Manche 1 | Manche 4 | Manche 7 | À partir de la manche 10 |
-| --- | --- | --- | --- | --- |
-| Assaut | M9 | MP7 | FAMAS | M4A1 |
-| Fusilier | Glock 18 | AKS-74U | AK-74 | AK-47 |
-| Briseur | Revolver | Mossberg 500 | Remington 1100 | SPAS-12 |
-| Éclaireur | G18C | MAC-10 | Uzi | MP5 |
-| Tireur | Desert Eagle | SKS | SVD | M82 |
-| Soutien | FN Five-seveN | P90 | RPK | M249 |
+| Classe | Départ | Palier 1 | Palier 2 | Palier 3 | Palier 4 |
+| --- | --- | --- | --- | --- | --- |
+| Assaut | M9 | MP7 | AUG A3 | FAMAS | M4A1 |
+| Fusilier | Glock 18 | AKS-74U | AEK-971 | AK-74 | AK-47 |
+| Briseur | Revolver | Mossberg 500 | Benelli M3 | Remington 1100 | SPAS-12 |
+| Éclaireur | G18C | MAC-10 | MP9 | Uzi | MP5 |
+| Tireur | Desert Eagle | SKS | M14 | SVD | M82 |
+| Soutien | FN Five-seveN | P90 | L86 LSW | RPK | M249 |
 
 | Classe | Arme finale | PV | Dégâts par tir | Coups/min | Chargeur | Point fort |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
@@ -94,23 +95,25 @@ Ton arme évolue automatiquement au début des manches **1, 4, 7 et 10**.
 
 ## Survivre aux manches
 
-En solo, la première manche compte 19 zombies et les suivantes ajoutent cinq ennemis ordinaires par manche, avant les rencontres spéciales. Chaque joueur supplémentaire ajoute 60 % du contingent prévu en solo, avant arrondi. Les coureurs peuvent arriver dès la deuxième manche.
+En solo, la première manche compte 19 ennemis. Chaque soldat supplémentaire augmente le contingent de 60 % avant arrondi. Ouvrir des secteurs augmente le nombre de points d’apparition et la taille de la horde. Dès la manche 10, les ennemis deviennent plus nombreux, plus rapides et plus résistants.
 
-Une **meute de chiens zombies** remplace en général les ennemis ordinaires toutes les **2 à 8 manches**. Une rencontre de boss arrive toutes les **4 à 6 manches**. Le Colosse, le Wendigo et le Symbiote reviennent par cycles de trois dans un ordre aléatoire. Chaque boss apparaît une fois par cycle et deux apparitions successives mettent en scène des boss différents. Le Wendigo arrive seul et disperse les soldats au début du combat. Il bondit vers sa zone d’impact et se rend furtif par intermittence. Le Symbiote grossit en absorbant d’autres ennemis et le Colosse prépare une frappe de 4 m pendant 1,2 seconde. Une escouade de **3 à 6 militaires d’élite** remplace le boss au quatrième ou au cinquième créneau, puis tous les trois à cinq créneaux. Les militaires annoncent leur tir pendant environ une seconde. Quitte leur ligne de tir ou abrite-toi derrière un mur.
+Une **meute de chiens zombies** remplace en général les ennemis ordinaires toutes les **2 à 8 manches**. Un **Grand Frère** peut remplacer un zombie ou un coureur dans **5 %** des cas. Le **Draugr** et la **Dame Blanche** apparaissent lors de certaines manches. La Dame Blanche arrive escortée par trois Petites Dames.
+
+Une rencontre de boss arrive toutes les **4 à 6 manches**. Le Colosse, le Wendigo, le Symbiote et La Longue Raclure apparaissent une fois par cycle, sans répétition immédiate. Le Colosse annonce sa frappe de zone, le Symbiote grossit en absorbant la horde et La Longue Raclure peut immobiliser un soldat à distance. Tire sur le bras tendu pour libérer ton allié. Le Wendigo arrive seul, disperse l’escouade au début du combat, poursuit sa cible au moins à la vitesse de celle-ci et annonce ses charges. Une escouade de **3 à 6 militaires d’élite** remplace le boss au quatrième ou au cinquième créneau, puis tous les trois à cinq créneaux. Abrite-toi quand les militaires annoncent leurs tirs.
 
 Le brouillard de guerre masque les soldats, ennemis et coffres derrière les murs et les obstacles depuis ton point de vue. Le rayon de vision de départ vaut **80 %** de celui de la version précédente. Le radar légendaire ajoute une mini-carte et signale les ennemis que tu peux voir. Tant que le Wendigo est en vie, la vision est limitée à **3,7 m** autour de toi. Le radar et les repères des alliés sont désactivés.
 
-Un soldat à terre dispose de **45 secondes**. Pour le relever, maintiens **E** ou **LB** à moins de 2,2 m, avec une ligne de vue dégagée. Une réanimation dure **10 secondes**, ou **5 secondes** si le sauveteur a obtenu la réanimation rapide. Le décompte du blessé s’arrête pendant le soin et reprend si tu interromps l’action. Une réanimation rend la moitié des PV et donne deux secondes d’invulnérabilité.
+Un soldat à terre dispose de **45 secondes**. Pour le relever, maintiens **E** ou **LB** à moins de 2,2 m, avec une ligne de vue dégagée. Une réanimation dure **7 secondes** de base, **5,5 secondes** avec Médecin de combat ou **5 secondes** avec Réanimation rapide. Le décompte du blessé s’arrête pendant le soin et reprend si tu interromps l’action. Une réanimation rend la moitié des PV et donne deux secondes d’invulnérabilité.
 
-À l’expiration du décompte, tu perds tes bonus, tes achats d’amélioration et les déblocages des coffres. Tu reviens au début de la manche suivante avec ta classe, l’arme correspondant à la manche, tes crédits et ton score. Un blessé encore à terre attend toujours que quelqu’un le réanime. Si toute l’escouade tombe, la partie se termine.
+À l’expiration du décompte, tu perds tes bonus, tes achats d’amélioration et les déblocages des coffres. Tu reviens au début de la manche suivante avec ta classe, ton palier d’arme, les achats de paliers déjà effectués dans les annexes, tes crédits et ton score. Le bonus épique **Dernier recours** permet de tirer avec ton pistolet de départ en étant à terre. Le bonus légendaire **Seconde chance** te relève une fois par partie. Si toute l’escouade tombe, la partie se termine sauf si une Seconde chance est en cours.
 
-Après **5 secondes** sans subir de dégâts, un soldat debout régénère **8 PV par seconde** jusqu’à **50 % de ses PV maximum**. Tu disposes de **2 secondes** avant la première manche et de **10 secondes** entre les suivantes. Chaque soldat debout retrouve un chargeur plein.
+Après **5 secondes** sans subir de dégâts, un soldat debout régénère **8 PV par seconde** jusqu’à **50 % de ses PV maximum**. La pause commence à **5 secondes** avant la première manche et augmente progressivement jusqu’à **8 secondes** à partir de la manche 10. Chaque soldat debout retrouve un chargeur plein.
 
 Tu commences avec **une grenade explosive**. Elle explose en arrivant au sol. Tu en récupères une au début des manches **5, 10, 15**, et ainsi de suite, avec un stock maximal de **trois**. Les coffres communs peuvent aussi en fournir. Un coffre cosmique peut débloquer **Gros Bébé** et t’en donner un. Tu en récupères ensuite un toutes les **sept manches** à compter du déblocage, avec un stock maximal de **deux**. Le leurre attire les zombies et les coureurs proches pendant dix secondes. Ses pleurs sont intégrés au jeu et proviennent de son point de pose. Les boss ignorent le leurre et le gel.
 
 ## Crédits, améliorations et secteurs
 
-Une élimination rapporte **38 crédits** pour un zombie, **45** pour un chien ou un coureur, **165** pour un militaire d’élite, **375** pour le Colosse, **431** pour le Wendigo et **488** pour le Symbiote. Une élimination au couteau rapporte environ **26 crédits supplémentaires**, selon l’arrondi du total. Le **Bowie**, obtenu dans un coffre légendaire, tue un zombie ordinaire en un coup jusqu’à la **manche 13 incluse**. Les autres membres de l’équipe reçoivent chacun **15 crédits** par élimination alliée. La prime individuelle de fin de manche vaut **75 crédits**, puis **150 crédits** après l’ouverture du Terminal.
+Une élimination rapporte **38 crédits** pour un zombie, **45** pour un chien ou un coureur, **165** pour un militaire d’élite, **375** pour le Colosse, **431** pour le Wendigo et **488** pour le Symbiote. Une élimination au couteau rapporte environ **26 crédits supplémentaires**, selon l’arrondi du total. Le **Bowie**, obtenu dans un coffre légendaire, inflige davantage de dégâts que le couteau de départ. Les autres membres de l’équipe reçoivent chacun **15 crédits** par élimination alliée. La prime individuelle de fin de manche vaut **75 crédits**, puis **150 crédits** après l’ouverture du Terminal.
 
 Les améliorations sont individuelles et comportent **huit niveaux**, sauf les jambières qui en ont **six**. Ouvre le panneau avec **Tab** ou le **clic du stick gauche** pour acheter vitesse, cadence, perforation et dégâts où que tu sois. Pour les protections, approche-toi à **3 m** de l’armurerie avec une ligne de vue dégagée. Au début de chaque partie, l’hôte tire au sort un emplacement parmi quatre sites du Quai 17. Toute l’équipe peut y accéder dès le départ. Le HUD indique la direction de l’armurerie et affiche les protections à portée.
 
@@ -133,6 +136,20 @@ Un seul soldat paie le sas. **Toute l’équipe** reçoit son avantage jusqu’�
 | Sud | Terminal déserté | 1 500 | Prime de fin de manche portée à 150 crédits |
 | Ouest | Dépôt ferroviaire | 900 | Dégâts +15 % |
 
+## Marché noir, casino et ateliers
+
+- **Marché noir**, derrière la Centrale. Le marchand est présent aux manches multiples de cinq. Les coffres personnels coûtent **3 000** crédits en commun, **8 000** en épique, **20 000** en légendaire et **50 000** en cosmique. Le prestige devient accessible après l’ouverture des quatre annexes, l’achat de l’arme finale et la dernière amélioration de chaque catégorie. Chaque niveau ajoute **5 %** aux dégâts de l’arme, jusqu’à **25 %**.
+- **Casino clandestin**, derrière le Hangar gelé. Une mise de **5 000 crédits** à la roulette peut rapporter un coffre, un remboursement de **2 500 crédits** ou un jackpot de **100 000 crédits**. Le jackpot a **1 %** de chances de tomber.
+- **Ateliers du bastion**, derrière le Terminal. Chaque joueur peut contribuer au financement des projets d’équipe par versements de **1 000 crédits**. Le générateur et le bunker s’activent en combat, une fois par manche.
+
+| Projet | Coût total | Effet |
+| --- | ---: | --- |
+| Infirmerie | 30 000 | La régénération atteint 75 % des PV maximum |
+| Usine | 45 000 | Une grenade toutes les trois manches, dans la limite de trois en réserve |
+| Générateur | 60 000 | Électrifie les passages pendant 10 secondes |
+| Radar | 80 000 | Annonce le type et la manche du prochain boss |
+| Bunker | 100 000 | Protège les soldats dans l’abri pendant 15 secondes après activation sur place |
+
 Les crédits, les améliorations et les sas sont réinitialisés à chaque nouvelle partie.
 
 ## Bonus au sol
@@ -149,9 +166,9 @@ Approche-toi à moins de 1,25 m du bonus dans les **17 secondes** qui suivent so
 
 ## Coffres dorés
 
-Les ennemis ordinaires ont **2 %** de chances de laisser un coffre **personnel**, disponible pendant **32 secondes**. Le premier soldat debout qui s’approche à **1,15 m** avec une ligne de vue dégagée ouvre automatiquement le coffre et reçoit la récompense. Les coffres **d’équipe** s’ouvrent de la même façon et accordent la récompense à toute l’escouade.
+Les ennemis ordinaires ont **1 %** de chances de laisser un coffre **personnel**, disponible pendant **32 secondes**. Le premier soldat debout qui s’approche à **1,15 m** avec une ligne de vue dégagée ouvre automatiquement le coffre et reçoit la récompense. Les coffres **d’équipe** s’ouvrent de la même façon et accordent la récompense à toute l’escouade.
 
-Le Quai 17 abrite un coffre d’équipe **épique** qui reste disponible jusqu’à son ouverture. Le Colosse, le Wendigo, le Symbiote et le dernier soldat de chaque escouade d’élite laissent toujours un coffre d’équipe de rareté **épique ou supérieure**. L’achat de chaque sas fait apparaître un **coffre d’expédition d’équipe** au fond du secteur ouvert. Il reste disponible **120 secondes**.
+Le Quai 17 abrite un coffre d’équipe **épique** qui reste disponible jusqu’à son ouverture. Le Colosse, le Wendigo, le Symbiote, La Longue Raclure et le dernier soldat de chaque escouade d’élite laissent toujours un coffre d’équipe de rareté **épique ou supérieure**. Le Grand Frère, le Draugr et la Dame Blanche laissent toujours un coffre personnel. L’achat de chaque sas fait apparaître un **coffre d’expédition d’équipe** au fond du secteur ouvert. Il reste disponible **120 secondes**.
 
 | Secteur | Emplacement | Coordonnées X/Z en mètres |
 | --- | --- | --- |
@@ -162,14 +179,16 @@ Le Quai 17 abrite un coffre d’équipe **épique** qui reste disponible jusqu�
 
 | Signal | Rareté | Probabilité hors rareté garantie | Récompenses |
 | --- | --- | ---: | --- |
-| Bleu | Commun | 60 % | Un niveau de dégâts, 35 PV, bouclier de 8 s, grenade explosive ou recharge rapide (−8 % de durée par niveau, six niveaux au maximum) |
-| Violet | Épique | 25 % | Tir arrière ou deux niveaux de dégâts |
-| Jaune | Légendaire | 10 % | Réanimation rapide, radar tactique, tir double, couteau Bowie ou transformation de l’arme finale en or si l’équipement requis est acheté |
-| Rouge | Cosmique | 5 % | Saignement cosmique infligé par les tirs pendant 4 s, roulade ou leurre Gros Bébé |
+| Bleu | Commun | 60 % | Chargeur, vitesse, dégâts, rechargement, résistance, soins ou équipement |
+| Violet | Épique | 25 % | Ricochet, munitions incendiaires ou cryogéniques, Médecin de combat, Dernier recours et autres passifs |
+| Jaune | Légendaire | 10 % | Tir arrière, tir double, radar tactique, drone sentinelle, Seconde chance, Bowie ou arme finale en or |
+| Rouge | Cosmique | 5 % | Transformation cosmique de l’arme finale et récompense supplémentaire, comme une capacité active, la roulade ou le leurre Gros Bébé |
 
-Les coffres peuvent accorder jusqu’à six niveaux de dégâts, à raison de +15 % des dégâts de base par niveau. Ils s’ajoutent aux niveaux achetés et le bonus du Dépôt s’applique aussi. Seule l’arme finale, disponible à partir de la **manche 10**, peut devenir dorée. La transformation exige au moins un niveau acheté en dégâts, visière, torse et jambières. Dans un coffre d’équipe, la récompense tirée doit être disponible pour chaque membre. Si le tirage n’offre plus de récompense admissible, le coffre donne un bouclier de 8 s.
+Les nouveaux bonus communs de statistiques peuvent atteindre trois niveaux par effet. Les dégâts de coffre peuvent monter jusqu’à six niveaux à **+15 %** chacun et se cumulent avec les améliorations achetées. Les facultés épiques et légendaires se débloquent une fois chacune. Un coffre cherche une récompense disponible dans sa rareté. Dans un coffre d’équipe, cette récompense doit être disponible pour tous. Si aucune récompense n’est disponible, le coffre donne un bouclier de 8 secondes.
 
-Le tir arrière ajoute des salves à l’opposé de ta visée à **50 % des dégâts** d’une salve vers l’avant. Le tir double ajoute des salves vers l’avant. Le premier s’obtient dans les coffres épiques et le second dans les coffres légendaires. Chacun atteint **dix niveaux** au maximum. Les deux effets se cumulent et un tir utilise une seule munition.
+Un coffre cosmique rend l’arme finale dorée et lui permet d’infliger un saignement de quatre secondes. Si tu n’as pas encore acheté le dernier palier, la transformation se déclenche quand tu l’obtiens. Tu peux équiper une seule capacité cosmique à la fois, roulade comprise.
+
+Le **tir arrière** ajoute une salve à l’opposé de ta visée à **50 %** des dégâts d’une salve vers l’avant. Le **tir double** ajoute une salve vers l’avant. Les deux bonus sont légendaires, peuvent s’utiliser ensemble et ne consomment qu’une munition par tir.
 
 | Arme en or | Effet de la transformation |
 | --- | --- |

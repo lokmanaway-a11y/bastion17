@@ -52,8 +52,12 @@ var _background_wanted := false
 var _in_match := false
 var _paused := false
 var _wendigo_active := false
+var _last_white_lady := 0
+var _weapon_stage := -1
+var _weapon_annex_count := 0
 
 @export_range(-40.0, 0.0, 0.5, "suffix:dB") var wendigo_cry_db := -8.0
+@export_range(-40.0, 0.0, 0.5, "suffix:dB") var white_lady_cry_db := -13.0
 
 func _ready() -> void:
 	# The mix also includes chest reveals, which send directly to Master.
@@ -77,6 +81,7 @@ func _ready() -> void:
 	_sounds.snarl = preload("res://audio/zombie-snarl.wav")
 	_sounds.bark = preload("res://audio/hound-bark.wav")
 	_sounds.howl = preload("res://audio/hound-howl.wav")
+	_sounds.white_lady_cry = preload("res://audio/white-lady-screech.wav")
 	_air.stream = _sounds.air
 	_menu_click.stream = _sounds.click
 	_menu_click.volume_db = -19.0
@@ -140,6 +145,9 @@ func _reset(match_playing: bool) -> void:
 	_accent_left = 0.0
 	_duck = 0.0
 	_wendigo_active = false
+	_last_white_lady = 0
+	_weapon_stage = -1
+	_weapon_annex_count = 0
 	_set_paused(false)
 	_stop_one_shots()
 	_clear_decoys()
@@ -238,19 +246,38 @@ func render(state: Dictionary, local_id: int, dt: float) -> void:
 		_wendigo_cry.play()
 		_growl = maxf(_growl, _wendigo_cry.stream.get_length())
 	_wendigo_active = wendigo_active
+	_white_lady_arrivals(state.enemies)
 	_sync_decoys(state.get("throwables", {}))
 	if player.hp < _hp:
 		_play("hurt", -10.0)
 	_hp = player.hp
+	var stage: int = player.weapon_stage
+	var annexes: Dictionary = player.get("weapon_annexes", {})
+	var weapon_changed: bool = _weapon_stage >= 0 and stage > _weapon_stage and annexes.size() > _weapon_annex_count and player.life == "alive"
+	if weapon_changed:
+		_play("latch", -15.0, Vector2.ZERO, 1.12)
+	_weapon_stage = stage
+	_weapon_annex_count = annexes.size()
 	if player.reload > 0 and _reload <= 0:
 		_play("eject", -15.0)
-	if _reload > 0.26 and player.reload <= 0.26 and player.hp > 0:
+	if not weapon_changed and _reload > 0.26 and player.reload <= 0.26 and player.hp > 0:
 		_play("latch", -14.0)
 	_reload = player.reload
 	if _phase != "fight" or state.freeze > 0:
 		_windup = false
 		return
 	_enemies(state.enemies, dt)
+
+func _white_lady_arrivals(enemies: Dictionary) -> void:
+	var newest := _last_white_lady
+	for eid: int in enemies:
+		var enemy: Dictionary = enemies[eid]
+		if eid <= _last_white_lady or enemy.kind != "white_lady":
+			continue
+		# Enemy IDs increase throughout a match, so missed event packets cannot replay the cue.
+		newest = maxi(newest, eid)
+		_play("white_lady_cry", white_lady_cry_db, enemy.pos - _here, 1.0, 42.0)
+	_last_white_lady = newest
 
 func _boss_arrival(kind: String) -> void:
 	match kind:
@@ -401,14 +428,23 @@ func fx(events: Array) -> void:
 				_play("smash", -8.0, event.pos - _here, BOSS_PITCH.get(event.get("kind", "boss"), 1.0))
 			"door":
 				_play("gate", -13.0, _players.get(event.id, {}).get("pos", _here) - _here)
-			"pickup", "revive":
-				if own or event.type == "revive" or event.get("kind") == "freeze":
-					_play("pickup", -16.0, Vector2.ZERO, 0.82 if event.type == "revive" else 1.0)
+			"pickup":
+				var kind: String = event.get("kind", "")
+				if own or kind == "freeze":
+					var pitch: float = {"freeze": 0.76, "heal": 0.92, "shield": 1.04, "cash": 1.18, "fury": 1.28}.get(kind, 1.0)
+					_play("pickup", -16.0, Vector2.ZERO, pitch)
+			"revive":
+				_play("pickup", -16.0 if own else -21.0, event.pos - _here, 0.82)
 			"upgrade":
 				if own:
 					_play("latch", -13.0, Vector2.ZERO, 1.35)
+			"economy_payment":
+				if own:
+					_play("click", -16.0, Vector2.ZERO, 0.88)
+			"economy_activate":
+				_play("pickup", -17.0, Vector2.ZERO, 0.72)
 			"down":
-				_play("alert", -14.0, Vector2.ZERO, 0.55)
+				_play("alert", -14.0 if own else -19.0, event.pos - _here, 0.55)
 	if kills > 0:
 		_confirm_kills(kills)
 

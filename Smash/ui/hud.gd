@@ -2,6 +2,7 @@ extends "res://ui/ink.gd"
 
 const Catalog = preload("res://game/catalog.gd")
 const Arena = preload("res://game/arena.gd")
+const Economy = preload("res://game/economy.gd")
 const Loot = preload("res://game/loot.gd")
 const Sim = preload("res://game/simulation.gd")
 const Reveal = preload("res://ui/reveal.gd")
@@ -10,11 +11,13 @@ var reveal := Reveal.new()
 var controls := Controls.new()
 var sight
 const PADDING := 22.0
-const MAP_SCALE := 2.0
+const MAP_SIZE := Vector2(192, 212)
+const MAP_SCALE := 1.9
 const HIT_FLASH_SECONDS := 0.13
 const KILL_FLASH_SECONDS := 0.20
 const COMBO_SECONDS := 1.15
 const WEAPON_BOX := Vector2(278,100)
+const WEAPON_CHANGE_SECONDS := 1.2
 
 var show_reticle := true
 var weapon_panel_open := false
@@ -31,6 +34,13 @@ var _combo_time := 0.0
 var _earn := 0
 var _last_cash := 0
 var _earn_time := 0.0
+var _weapon_stage := -1
+var _annex_count := 0
+var _old_weapon := ""
+var _weapon_change := 0.0
+var _funding_project := ""
+var _funding_value := 0
+var _funding_change := 0.0
 
 
 func _ready() -> void:
@@ -50,6 +60,13 @@ func reset() -> void:
 	_combo_time = 0.0
 	_notice_time = 0.0
 	_earn_time = 0.0
+	_weapon_stage = -1
+	_annex_count = 0
+	_old_weapon = ""
+	_weapon_change = 0.0
+	_funding_project = ""
+	_funding_value = 0
+	_funding_change = 0.0
 	show_reticle = true
 	weapon_panel_open = false
 	show()
@@ -67,8 +84,25 @@ func render(state: Dictionary, local_id: int, dt: float) -> void:
 		_combo_count = 0
 	_notice_time = maxf(0.0,_notice_time-dt)
 	_earn_time = maxf(0.0,_earn_time-dt)
+	_weapon_change = maxf(0.0,_weapon_change-dt)
+	_funding_change = maxf(0.0,_funding_change-dt)
 	if local_id in state.players:
-		var cash: int = state.players[local_id].cash
+		var player: Dictionary = state.players[local_id]
+		var stage: int = player.weapon_stage
+		var annexes: Dictionary = player.get("weapon_annexes",{})
+		if _weapon_stage >= 0 and stage > _weapon_stage and annexes.size() > _annex_count:
+			_old_weapon = Catalog.weapon_spec(player.cls,_weapon_stage).weapon
+			_weapon_change = WEAPON_CHANGE_SECONDS
+		elif stage < _weapon_stage or player.life != "alive":
+			_weapon_change = 0.0
+		_weapon_stage = stage
+		_annex_count = annexes.size()
+		var cash: int = player.cash
+		if not _funding_project.is_empty():
+			var funded: int = state.economy.projects.get(_funding_project,0)
+			if funded > _funding_value:
+				_funding_change = 0.6
+			_funding_value = funded
 		if cash > _last_cash:
 			_earn = cash - _last_cash + (_earn if _earn_time > 0 else 0)
 			_earn_time = 1.0
@@ -110,10 +144,6 @@ func fx(events: Array) -> void:
 				var gate: Dictionary = Arena.DOORS[event.door-1]
 				_say(gate.name + " · " + gate.perk + " · Nouveau palier d’arme")
 				_notice_time = 3.2
-			"weapon_purchase":
-				if mine and _state.players.has(who):
-					var spec := Catalog.weapon_spec(_state.players[who].cls,event.stage)
-					_say("%s · Palier %d/%d" % [spec.weapon,event.stage,Catalog.FINAL_WEAPON_STAGE])
 			"upgrade":
 				if mine:
 					_say(Catalog.UPGRADES[event.index] + "  " + Catalog.UPGRADE_EFFECTS[event.index])
@@ -168,10 +198,11 @@ func _draw() -> void:
 	_health(p,unit)
 	_player_status(p)
 	_proximity_alert(p)
+	_economy_status(p)
 	var over_upgrade := _shop(p)
 	_context(p)
-	if show_reticle and p.hp > 0:
-		_aim(p,unit,over_upgrade)
+	if show_reticle and (p.hp > 0 or p.get("down_sidearm",false)):
+		_aim(p,over_upgrade)
 		if _combo_count >= 2:
 			_combo()
 
@@ -196,25 +227,10 @@ func _proximity_alert(p: Dictionary) -> void:
 	var point := size*.5 + direction*minf(108.0,size.y*.16)
 	var tint := Color(RED,.78+.22*sin(_state.time*9.0))
 	for offset in [0.0,9.0]:
-		var base := point + direction*offset
+		var base: Vector2 = point + direction*offset
 		var shape := PackedVector2Array([base-side*8,base+direction*7,base+side*8])
 		draw_polyline(shape,INK,5.0,true)
 		draw_polyline(shape,tint,2.4,true)
-
-
-func _raclure_arm(enemy: Dictionary, cx: float, y: float) -> void:
-	var arm: int = enemy.capture_arm
-	var hp: int = enemy.arm_hp[arm]
-	var fraction := clampf(float(hp)/enemy.arm_max_hp[arm],0.0,1.0)
-	var victim: Dictionary = _state.players.get(enemy.capture_target,{})
-	var caption := "BRAS ATTAQUANT"
-	if not victim.is_empty():
-		caption += " · %s IMMOBILISÉ" % victim.name
-	cut(Rect2(cx-200,y,400,48),DARK,9,AMBER)
-	txt(cx-183,y+20,caption,bold,17,AMBER,0,288)
-	txt(cx+182,y+20,"%d PV" % hp,mono,14,AMBER,1)
-	slab(cx-183,y+30,366,7,HAIR)
-	slab(cx-183,y+30,366*fraction,7,AMBER)
 
 
 func _boss_name(kind: String) -> String:
@@ -230,6 +246,14 @@ func _wave() -> void:
 	var x := PADDING
 	var y := PADDING
 	var cx := size.x*0.5
+	if _state.phase == "break":
+		var duration := lerpf(Sim.FIRST_BREAK,Sim.LAST_BREAK,clampf(float(_state.wave-1)/9.0,0.0,1.0))
+		cut(Rect2(cx-122,y,244,56),DARK,9)
+		stripes(cx-108,y+20,3,MINT,15)
+		txt(cx-70,y+36,"INTERMANCHE",bold,25)
+		txt(cx+104,y+36,str(ceili(_state.timer)),bold,29,MINT,1)
+		slab(cx-122,y+56,244*clampf(_state.timer/duration,0.0,1.0),3,MINT)
+		return
 	var title := "MANCHE"
 	var accent := MINT
 	if _state.dogs:
@@ -246,24 +270,6 @@ func _wave() -> void:
 	txt(x+80,y+31,title,bold,22,accent,0,93)
 	skull(x+88,y+51,FADED,0.86)
 	txt(x+104,y+56,"%d" % _state.left,mono,17)
-	if _state.phase == "break":
-		var label := "MANCHE %02d" % _state.wave
-		if _state.dogs:
-			label = "CHIENS ZOMBIES"
-		if _state.boss:
-			label = _boss_name(_state.get("boss_kind","")) + (" + MEUTE" if _state.dogs else "")
-		if _state.elite:
-			label = "UNITÉ D’ÉLITE" + (" + MEUTE" if _state.dogs else "")
-		var w := maxf(300.0,span(bold,32,label)+110)
-		cut(Rect2(cx-w/2,y,w,56),DARK,9)
-		stripes(cx-w/2+13,y+20,3,accent,15)
-		txt(cx-w/2+50,y+39,label,bold,32)
-		txt(cx+w/2-24,y+39,str(ceili(_state.timer)),bold,32,accent,1)
-		slab(cx-w/2,y+56,w*minf(1.0,_state.timer/(Sim.FIRST_BREAK if _state.wave == 1 else Sim.ROUND_BREAK)),3,accent)
-		if _state.wave > 1:
-			var reward := 150 if 3 in _state.opened else 75
-			txt(cx,y+83,"+%d crédits    /    +25 PV    /    Chargeur plein" % reward,body,16,WHITE,0.5,INF,true)
-		return
 	if _state.boss:
 		for enemy in _state.enemies.values():
 			if enemy.kind not in ["boss","wendigo","symbiote","raclure"]:
@@ -279,8 +285,6 @@ func _wave() -> void:
 			txt(cx+182,y+26,"%d PV" % enemy.hp,mono,14,RED,1)
 			slab(cx-183,y+36,366,7,HAIR)
 			slab(cx-183,y+36,366*hp,7,RED)
-			if enemy.kind == "raclure" and enemy.get("capture_arm",-1) >= 0:
-				_raclure_arm(enemy,cx,y+61)
 			return
 	if _state.elite:
 		var count := 0
@@ -292,13 +296,15 @@ func _wave() -> void:
 
 
 func _radar(p: Dictionary) -> void:
-	var x := size.x-PADDING-168
+	var x := size.x-PADDING-MAP_SIZE.x
 	var y := PADDING
-	var origin := Vector2(x+84,y+73)
-	cut(Rect2(x,y,168,166),Color("04131bdd"),11)
+	var origin := Vector2(x+MAP_SIZE.x*.5,y+MAP_SIZE.y*.5-10)-Arena.BOUNDS.get_center()*MAP_SCALE
+	cut(Rect2(Vector2(x,y),MAP_SIZE),Color("04131bdd"),11)
 	for i in Arena.ROOMS.size():
-		var accessible: bool = i == 0 or i in _state.opened
+		var accessible := Arena.room_is_open(i,_state.opened)
 		var color := Color("244751") if accessible else Color("132833")
+		if accessible and i >= Arena.MARKET:
+			color = color.lerp(Arena.ROOMS[i].tint,.21)
 		for rect: Rect2 in Arena.ROOMS[i].cells:
 			draw_rect(Rect2(origin + rect.position*MAP_SCALE,rect.size*MAP_SCALE),color)
 	for prop in Arena.PROPS:
@@ -313,6 +319,19 @@ func _radar(p: Dictionary) -> void:
 		if not Arena.link_is_open(link,_state.opened):
 			var r := Rect2(origin + link.rect.position*MAP_SCALE,link.rect.size*MAP_SCALE)
 			draw_rect(r.grow(0.8),AMBER)
+	for sector in range(1,Arena.WEAPON_SITES.size()):
+		if not Arena.room_is_open(sector,_state.opened):
+			continue
+		var at: Vector2 = origin+Arena.WEAPON_SITES[sector]*MAP_SCALE
+		var used: bool = p.get("weapon_annexes",{}).has(sector)
+		draw_rect(Rect2(at-Vector2(3.5,2.5),Vector2(7,5)),INK)
+		draw_rect(Rect2(at-Vector2(3.0,2.0),Vector2(6,4)),FADED if used else Loot.CHEST_COLOR,not used)
+	var stations := {Arena.MARKET: Economy.MERCHANT_SITE, Arena.CASINO: Economy.CASINO_SITE,
+		Arena.WORKSHOP: Arena.ROOMS[Arena.WORKSHOP].sign, Arena.BUNKER: Economy.BUNKER_SITE}
+	for sector in stations:
+		if Arena.room_is_open(sector,_state.opened):
+			var at: Vector2 = origin+stations[sector]*MAP_SCALE
+			draw_arc(at,4.0,0.0,TAU,4,Arena.ROOMS[sector].tint,2.0,true)
 	for item in _state.drops.values():
 		if not sight.visible_at(item.pos): continue
 		var at: Vector2 = origin + item.pos*MAP_SCALE
@@ -337,18 +356,50 @@ func _radar(p: Dictionary) -> void:
 		else:
 			draw_circle(at,3.8,MINT,true,-1,true)
 	var room_name: String = Arena.ROOMS[Arena.room_at(p.pos)].name
-	txt(x+84,y+157,room_name.to_upper(),mono,13,MINT,0.5,160)
+	txt(x+MAP_SIZE.x*.5,y+MAP_SIZE.y-9,room_name.to_upper(),mono,13,MINT,0.5,MAP_SIZE.x-12)
 
 
-func _reload_fraction(p: Dictionary, unit: Dictionary) -> float:
-	var duration: float = maxf(p.get("reload_time",unit.reload),0.01)
-	return clampf(1.0-p.reload/duration,0,1)
+func _economy_status(p: Dictionary) -> void:
+	var data: Dictionary = _state.get("economy",{})
+	if data.is_empty():
+		return
+	var has_map: bool = p.minimap and not _state.get("wendigo_active",false)
+	var y := PADDING+(MAP_SIZE.y if has_map else 35.0)+7.0
+	var right := size.x-PADDING
+	if data.radar_wave > 0 and not data.radar_kind.is_empty():
+		var radar: Dictionary = Economy.PROJECTS.radar
+		cut(Rect2(right-236,y,236,48),DARK,6,radar.color)
+		txt(right-222,y+17,"RADAR  ·  MANCHE %02d" % data.radar_wave,mono,13,radar.color)
+		txt(right-222,y+39,_boss_name(data.radar_kind),bold,20,WHITE,0,208)
+		y += 55.0
+	for key in ["generator","bunker"]:
+		var left: float = data[key+"_until"]-_state.time
+		if left <= 0.0:
+			continue
+		var project: Dictionary = Economy.PROJECTS[key]
+		var label: String = project.name
+		var duration := Economy.GENERATOR_DURATION if key == "generator" else Economy.BUNKER_DURATION
+		if key == "bunker":
+			label = "Protégé dans le bunker" if Economy.is_protected(_state,p.pos) else "Bunker ouvert"
+		_economy_card(right,y,label,"%02d s" % ceili(left),project.color,left/duration)
+		y += 35.0
+
+
+func _economy_card(right: float, y: float, label: String, status: String, color: Color, fill: float) -> void:
+	var x := right-236.0
+	cut(Rect2(x,y,236,29),DARK,5)
+	txt(x+10,y+19,label.to_upper(),bold,16,color,0,168)
+	txt(right-9,y+19,status,mono,12,WHITE,1)
+	slab(x,y+27,236*clampf(fill,0.0,1.0),2,color)
+
+
+func _reload_fraction(remaining: float, duration: float) -> float:
+	return clampf(1.0-remaining/maxf(duration,0.01),0.0,1.0)
 
 
 func _health(p: Dictionary, unit: Dictionary) -> void:
 	var x := PADDING
 	var y := size.y-PADDING-WEAPON_BOX.y
-	var tint: Color = Loot.CHEST_COLOR if _has_gold_weapon(p) else (RED if p.cosmic else unit.color)
 	var max_hp: int = p.get("max_hp",unit.hp)
 	var hp := clampf(float(p.hp)/max_hp,0,1)
 	var health_color := RED if hp < 0.3 else MINT
@@ -359,18 +410,44 @@ func _health(p: Dictionary, unit: Dictionary) -> void:
 	slab(x+139,y+18,124,10,HAIR)
 	slab(x+139,y+18,124*hp,10,health_color)
 	line(x+14,y+43,x+263,y+43,HAIR)
-	firearm(p.cls,Vector2(x+47,y+72),72,tint,DARK,p.get("weapon_stage",Catalog.FINAL_WEAPON_STAGE))
-	txt(x+88,y+77,p.get("weapon_name",unit.weapon),bold,21,tint,0,77)
-	if p.fury > 0:
+	var sidearm: bool = p.get("down_sidearm",false)
+	var stage: int = 0 if sidearm else p.weapon_stage
+	var spec := Catalog.weapon_spec(p.cls,stage)
+	var ammo: int = p.sidearm_mag if sidearm else p.mag
+	var capacity: int = spec.mag if sidearm else p.mag_size
+	var reload: float = p.sidearm_reload if sidearm else p.reload
+	var duration: float = spec.reload*Catalog.RELOAD_FACTOR if sidearm else p.reload_time
+	var tint: Color = Loot.RARITIES.epic.color if sidearm else unit.color
+	if not sidearm:
+		tint = Loot.CHEST_COLOR if _has_gold_weapon(p) else (RED if p.cosmic else unit.color)
+	_weapon_identity(p.cls,stage,spec.weapon,sidearm,Vector2(x,y),tint)
+	if not sidearm and p.fury > 0:
 		txt(x+263,y+77,"ILLIMITÉ",mono,14,AMBER,1)
-	elif p.reload > 0:
+	elif reload > 0:
 		txt(x+263,y+67,"RECHARGE",mono,14,AMBER,1)
 		slab(x+169,y+76,94,5,HAIR)
-		slab(x+169,y+76,94*_reload_fraction(p,unit),5,AMBER)
+		slab(x+169,y+76,94*_reload_fraction(reload,duration),5,AMBER)
 	else:
-		var low: bool = p.mag < p.mag_size*0.21
-		txt(x+212,y+82,str(p.mag),bold,36,AMBER if low else WHITE,1)
-		txt(x+264,y+79,"/ %d" % p.mag_size,mono,14,FADED,1)
+		var low := ammo < capacity*0.21
+		txt(x+212,y+82,str(ammo),bold,36,AMBER if low else WHITE,1)
+		txt(x+264,y+79,"/ %d" % capacity,mono,14,FADED,1)
+
+
+func _weapon_identity(cls: int, stage: int, weapon: String, sidearm: bool, at: Vector2, tint: Color) -> void:
+	var elapsed := 1.0-_weapon_change/WEAPON_CHANGE_SECONDS
+	var pulse := maxf(0.0,1.0-absf(elapsed-.42)*2.8)
+	var accent := tint.lerp(Loot.CHEST_COLOR,pulse)
+	var icon := at+Vector2(47,72)
+	if pulse > 0.0:
+		draw_circle(icon,25+8*pulse,Color(accent,pulse*.20),true,-1,true)
+	firearm(cls,icon,72+7*pulse,accent,DARK,stage)
+	var change := smoothstep(.06,.57,elapsed)
+	if change < 1.0 and not _old_weapon.is_empty():
+		txt(at.x+88,at.y+70-change*12,_old_weapon,bold,21,Color(tint,1.0-change),0,77)
+	txt(at.x+88,at.y+70+(1.0-change)*11,weapon,bold,21,Color(accent,change),0,77)
+	var tier := "ARME DE SECOURS" if sidearm else "PALIER %d/%d" % [stage,Catalog.FINAL_WEAPON_STAGE]
+	txt(at.x+88,at.y+88,tier,mono,11,accent if pulse > .0 or sidearm else FADED,0,77)
+
 
 func _visible_in_blackout(pos: Vector2) -> bool:
 	return not _state.get("wendigo_active",false) or sight.visible_at(pos)
@@ -590,9 +667,15 @@ func _bonuses(p: Dictionary, x: float, y: float) -> float:
 	if _has_gold_weapon(p): active.append(["ARME EN OR",Loot.CHEST_COLOR])
 	if p.cosmic: active.append(["SAIGNEMENT COSMIQUE",Loot.RARITIES.cosmic.color])
 	if p.double_shot: active.append(["TIR DOUBLE · NIV. %d" % p.get("double_level",1),Loot.RARITIES.legendary.color])
-	if p.rear_shot: active.append(["TIR ARRIÈRE · NIV. %d" % p.get("rear_level",1),MINT])
-	if p.get("fast_revive",false): active.append(["RÉA · 5 S",MINT])
-	if p.get("regenerating",false): active.append(["RÉGÉNÉRATION · 50 %",MINT])
+	if p.rear_shot: active.append(["TIR ARRIÈRE · 50 %",Loot.RARITIES.legendary.color])
+	var revive: float = p.get("revive_seconds",Sim.REVIVE_SECONDS)
+	if revive < Sim.REVIVE_SECONDS:
+		var rarity: Color = Loot.RARITIES.legendary.color if revive == Sim.FAST_REVIVE_SECONDS else Loot.RARITIES.epic.color
+		active.append(["RÉA · %s S" % _seconds(revive),rarity])
+	if p.get("regenerating",false):
+		active.append(["RÉGÉNÉRATION · %d %%" % roundi(Economy.regen_limit(_state)*100),MINT])
+	if p.get("weapon_prestige",0) > 0:
+		active.append(["PRESTIGE · +%d %%" % (5*p.weapon_prestige),Loot.CHEST_COLOR])
 	var damage := roundi(p.damage_up*Loot.DAMAGE_PER_LEVEL*100)
 	if damage > 0: active.append(["DÉGÂTS +%d %%" % damage,Loot.CHEST_COLOR])
 	var reload_level: int = p.get("reload_level",0)
@@ -637,22 +720,30 @@ func _context(p: Dictionary) -> void:
 	if p.life == "down":
 		var caption := "À terre  /  %d s pour être secouru" % ceili(p.bleedout)
 		if p.reviver:
-			caption = "Réanimation en cours  /  %.1f s" % ((1-p.revive)*_revive_time(p.reviver))
-		_revive(cx,by,caption,p.revive,MINT if p.reviver else RED)
+			caption = "Réanimation en cours  /  %s s" % _seconds((1-p.revive)*_revive_time(p.reviver))
+		_revive(cx,by,caption,p.revive if p.reviver else p.bleedout/Sim.DOWN_SECONDS,MINT if p.reviver else RED)
+		if p.get("down_sidearm",false):
+			var hint := "DERNIER RECOURS · %s TIRER · %s RECHARGER" % [controls.prompt("fire"),controls.prompt("reload")]
+			var tint: Color = Loot.RARITIES.epic.color
+			cut(Rect2(cx-190,by+5,380,26),DARK,5)
+			txt(cx,by+23,hint,mono,13,tint,.5,356)
 		return
 	if p.get("grabbed_by",0) != 0:
-		_revive(cx,by,"Immobilisé par La Longue Raclure",0.0,RED)
+		cut(Rect2(cx-149,by-32,298,32),DARK,6)
+		txt(cx,by-10,"Immobilisé · Tirez sur le bras",body,16,AMBER,.5,276)
 		return
 	for mate in _state.players.values():
 		if mate.life == "down" and p.pos.distance_to(mate.pos) <= Sim.REVIVE_RANGE and sight.visible_at(mate.pos):
 			var hold := "Maintenir "+controls.prompt("action")
-			var label := "%s  /  %s  ·  %d s" % [hold,mate.name,p.get("revive_seconds",Sim.REVIVE_SECONDS)]
+			var label := "%s  /  %s  ·  %s s" % [hold,mate.name,_seconds(p.get("revive_seconds",Sim.REVIVE_SECONDS))]
 			if mate.reviver:
-				label = (hold if mate.reviver == _local_id else "Secours en cours")+"  /  %.1f s" % ((1-mate.revive)*_revive_time(mate.reviver))
+				label = (hold if mate.reviver == _local_id else "Secours en cours")+"  /  %s s" % _seconds((1-mate.revive)*_revive_time(mate.reviver))
 			_revive(cx,by,label,mate.revive,MINT)
 			return
-	if Arena.near_weapon_site(p.pos,_state.opened):
-		_weapon_vendor(p,cx,by)
+	var station := Economy.prompt_details(_state,p)
+	_update_funding_prompt(station)
+	if not station.is_empty():
+		_station_prompt(p,station,cx,by)
 		return
 	for item in _state.drops.values():
 		if item.kind == "chest" and p.pos.distance_to(item.pos) <= Loot.CHEST_RANGE+1.6 and sight.visible_at(item.pos):
@@ -680,27 +771,73 @@ func _context(p: Dictionary) -> void:
 		txt(cx,by-14,hint,body,16,WHITE,0.5)
 	elif _state.phase == "break":
 		cut(Rect2(cx-210,by-41,420,41),DARK,7)
-		txt(cx,by-14,"%s   Ouvrir une porte ou acheter une arme" % controls.prompt("action"),body,16,WHITE,0.5)
+		txt(cx,by-14,"%s   Ouvrir une porte ou utiliser une station" % controls.prompt("action"),body,16,WHITE,0.5)
 
 
-func _weapon_vendor(p: Dictionary, cx: float, by: float) -> void:
-	var stage: int = p.weapon_stage + 1
-	if stage > Catalog.FINAL_WEAPON_STAGE:
-		cut(Rect2(cx-174,by-45,348,42),DARK,7,AMBER)
-		txt(cx,by-19,"VENTE D’ARMES · DERNIER PALIER ACQUIS",bold,17,AMBER,0.5,326)
+func _update_funding_prompt(station: Dictionary) -> void:
+	var project: String = station.get("project","")
+	if project == _funding_project:
 		return
-	if stage > _state.opened.size():
-		cut(Rect2(cx-174,by-45,348,42),DARK,7,AMBER)
-		txt(cx,by-19,"Ouvrez une porte pour débloquer le palier %d" % stage,body,17,AMBER,0.5,326)
+	_funding_project = project
+	_funding_value = station.get("funded",0)
+	_funding_change = 0.0
+
+
+func _station_prompt(p: Dictionary, station: Dictionary, cx: float, by: float) -> void:
+	var caption: String = station.text
+	var detail: String = station.get("detail","")
+	var action: bool = station.get("action",false)
+	var tint: Color = station.get("color",AMBER)
+	var underfunded: bool = p.cash < station.get("price",0)
+	var accent := RED if underfunded else tint
+	var width := minf(520.0,maxf(260.0,span(body,17,caption)+(76 if action else 34)))
+	var height := 58.0 if not detail.is_empty() else 38.0
+	var box := Rect2(cx-width*.5,by-height,width,height)
+	var pulse := clampf(_funding_change/.6,0.0,1.0)
+	cut(box,DARK.lerp(tint,.16*pulse),7,accent)
+	var offset := 52.0 if action else 14.0
+	if action:
+		keycap(box.position.x+10,box.position.y+9,controls.prompt("action"),accent,30)
+	txt(box.position.x+offset,box.position.y+25,caption,body,17,accent,0,width-offset-12)
+	if not detail.is_empty():
+		txt(box.position.x+offset,box.position.y+46,detail,body,15,WHITE,0,width-offset-12)
+	if station.has("goal"):
+		var ratio: float = float(station.funded)/station.goal
+		slab(box.position.x,box.end.y-3,box.size.x,3,HAIR)
+		slab(box.position.x,box.end.y-3,box.size.x*ratio,3,tint.lerp(WHITE,pulse))
+		if pulse > 0.0:
+			txt(box.end.x-11,box.position.y-7-(1-pulse)*12,"+%d" % Economy.CONTRIBUTION,mono,14,Color(tint,pulse),1)
+	if Arena.room_at(p.pos) == Arena.CASINO:
+		_casino_result(cx,box.position.y-12)
+
+
+func _casino_result(cx: float, bottom: float) -> void:
+	var casino: Dictionary = _state.economy
+	var age: float = _state.time-casino.casino_at
+	if casino.casino_result.is_empty() or age >= 4.0:
 		return
-	var price := Catalog.weapon_cost(stage)
-	var tint := AMBER if p.cash >= price else RED
-	cut(Rect2(cx-174,by-61,348,58),DARK,7,AMBER)
-	keycap(cx-162,by-50,controls.prompt("action"),WHITE,30)
-	txt(cx-122,by-35,"Acheter · " + Catalog.weapon_spec(p.cls,stage).weapon,body,17,WHITE,0,211)
-	txt(cx-122,by-14,"PALIER %d/%d" % [stage,Catalog.FINAL_WEAPON_STAGE],mono,13,AMBER)
-	txt(cx+138,by-35,str(price),mono,16,tint,1)
-	credits(cx+152,by-40,tint,.82)
+	var tint: Color = Arena.ROOMS[Arena.CASINO].tint
+	var label := "ROULETTE EN COURS"
+	if age >= .45:
+		match casino.casino_result:
+			"empty": label = "Aucun gain"
+			"refund": label = "Remboursement · +%d crédits" % Economy.CASINO_REFUND
+			"jackpot": label = "Jackpot · +%d crédits" % Economy.CASINO_JACKPOT
+			_:
+				var rarity: Dictionary = Loot.RARITIES[casino.casino_result]
+				label = "Coffre " + rarity.name
+				tint = rarity.color
+	var width := maxf(208.0,span(bold,20,label)+59.0)
+	var box := Rect2(cx-width*.5,bottom-34,width,34)
+	var alpha := minf(1.0,(4.0-age)*3.0)
+	cut(box,Color(DARK,alpha),6,Color(tint,alpha))
+	var center := Vector2(box.position.x+18,box.position.y+17)
+	draw_arc(center,8,age*14.0,age*14.0+TAU*.76,20,Color(tint,alpha),2,true)
+	txt(box.position.x+34,box.position.y+24,label,bold,20,Color(tint,alpha),0,width-44)
+
+
+func _seconds(value: float) -> String:
+	return str(roundi(value)) if is_equal_approx(value,roundf(value)) else ("%.1f" % value).replace(".",",")
 
 
 func _revive_time(reviver: int) -> float:
@@ -715,7 +852,7 @@ func _revive(cx: float, by: float, caption: String, amount: float, color: Color)
 	slab(cx-175,by-16,350*amount,5,color)
 
 
-func _aim(p: Dictionary, unit: Dictionary, over_upgrade: bool = false) -> void:
+func _aim(p: Dictionary, over_upgrade: bool = false) -> void:
 	var c := pad_reticle if controls.gamepad else get_local_mouse_position()
 	if not Rect2(Vector2.ZERO,size).has_point(c):
 		return
@@ -723,14 +860,17 @@ func _aim(p: Dictionary, unit: Dictionary, over_upgrade: bool = false) -> void:
 		draw_circle(c,4.0,INK,true,-1,true)
 		draw_circle(c,2.4,WHITE,true,-1,true)
 		return
-	var tint := AMBER if p.reload > 0 else WHITE
+	var sidearm: bool = p.get("down_sidearm",false)
+	var reload: float = p.sidearm_reload if sidearm else p.reload
+	var tint := AMBER if reload > 0 else (Loot.RARITIES.epic.color if sidearm else WHITE)
 	for axis in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 		draw_line(c+axis*4,c+axis*15,INK,4,true)
 		draw_line(c+axis*5,c+axis*14,tint,2,true)
 	draw_circle(c,2,INK,true,-1,true)
 	draw_circle(c,1.3,WHITE,true,-1,true)
-	if p.reload > 0:
-		draw_arc(c,19,-PI/2,-PI/2+TAU*_reload_fraction(p,unit),40,AMBER,2.5,true)
+	if reload > 0:
+		var duration: float = Catalog.weapon_spec(p.cls,0).reload*Catalog.RELOAD_FACTOR if sidearm else p.reload_time
+		draw_arc(c,19,-PI/2,-PI/2+TAU*_reload_fraction(reload,duration),40,AMBER,2.5,true)
 	if _hit_time > 0.0 or _kill_time > 0.0:
 		var lethal := _kill_time > 0.0
 		var pulse := _kill_time/KILL_FLASH_SECONDS if lethal else _hit_time/HIT_FLASH_SECONDS

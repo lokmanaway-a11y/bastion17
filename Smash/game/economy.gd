@@ -137,39 +137,62 @@ static func _station(state: Dictionary, p: Dictionary) -> Dictionary:
 	return {}
 
 static func prompt(state: Dictionary, p: Dictionary) -> String:
-	if not state.has("economy") or p.get("life", "dead") != "alive":
-		return ""
-	var annex := Arena.weapon_annex_at(p.pos, state.opened)
+	return prompt_details(state,p).get("text","")
+
+static func prompt_details(state: Dictionary, p: Dictionary) -> Dictionary:
+	if not state.has("economy") or p.get("life","dead") != "alive":
+		return {}
+	var annex := Arena.weapon_annex_at(p.pos,state.opened)
 	if annex > 0:
 		if p.weapon_annexes.has(annex):
-			return "Coffre d’armes déjà utilisé"
+			return {"text": "Coffre d’armes déjà utilisé"}
 		var stage: int = p.weapon_stage + 1
-		if stage <= Catalog.FINAL_WEAPON_STAGE:
-			return "Coffre d’armes · Palier %d · %d crédits" % [stage, Catalog.weapon_cost(stage)]
-		return "Arme au dernier palier"
-	var station := _station(state, p)
-	match station.get("kind", ""):
+		if stage > Catalog.FINAL_WEAPON_STAGE:
+			return {"text": "Arme au dernier palier"}
+		var price := Catalog.weapon_cost(stage)
+		var weapon: String = Catalog.weapon_spec(p.cls,stage).weapon
+		return {"text": "Coffre d’armes · Palier %d · %d crédits" % [stage,price],
+			"detail": weapon, "action": true, "price": price, "color": Loot.CHEST_COLOR}
+	var station := _station(state,p)
+	match station.get("kind",""):
 		"market":
 			if not state.economy.merchant_active:
-				return "Marchand absent · Retour à la manche %d" % (state.wave + MERCHANT_INTERVAL - state.wave % MERCHANT_INTERVAL)
-			return "Coffre %s · %d crédits" % [Loot.RARITIES[station.item.rarity].name, station.item.price]
+				return {"text": "Marchand absent · Retour à la manche %d" % (state.wave + MERCHANT_INTERVAL - state.wave % MERCHANT_INTERVAL)}
+			var rarity: Dictionary = Loot.RARITIES[station.item.rarity]
+			return {"text": "Coffre %s · %d crédits" % [rarity.name,station.item.price],
+				"action": true, "price": station.item.price, "color": rarity.color}
 		"prestige":
-			return _prestige_prompt(state, p)
+			var level: int = p.weapon_prestige
+			var available := level < PRESTIGE_PRICES.size() and _prestige_available(state,p)
+			return {"text": _prestige_prompt(state,p), "action": available,
+				"price": PRESTIGE_PRICES[level] if available else 0, "color": Loot.CHEST_COLOR}
 		"casino":
-			return "Roulette · Miser %d crédits" % CASINO_COST
+			return {"text": "Roulette · Miser %d crédits" % CASINO_COST,
+				"action": true, "price": CASINO_COST, "color": Arena.ROOMS[Arena.CASINO].tint}
 		"project":
 			var id: String = station.project
 			var project: Dictionary = PROJECTS[id]
-			if project_complete(state, id):
+			if project_complete(state,id):
 				if id == "generator":
-					return _activation_prompt(state, "generator", "Électrifier les passages")
-				return "%s · %s" % [project.name, project.effect]
-			return "%s · %d / %d · Donner %d" % [project.name, state.economy.projects.get(id, 0), project.price, CONTRIBUTION]
+					return _activation_details(state,id,"Électrifier les passages")
+				return {"text": "%s · %s" % [project.name,project.effect], "color": project.color}
+			var funded: int = state.economy.projects.get(id,0)
+			var payment := mini(CONTRIBUTION,project.price-funded)
+			return {"text": "%s · %d / %d · Donner %d" % [project.name,funded,project.price,payment],
+				"detail": project.effect, "action": true, "price": payment, "color": project.color,
+				"funded": funded, "goal": project.price, "project": id}
 		"bunker":
-			if project_complete(state, "bunker"):
-				return _activation_prompt(state, "bunker", "Activer la protection du bunker")
-			return "Bunker · À financer aux ateliers"
-	return ""
+			if project_complete(state,"bunker"):
+				return _activation_details(state,"bunker","Activer la protection du bunker")
+			return {"text": "Bunker · À financer aux ateliers", "color": PROJECTS.bunker.color}
+	return {}
+
+static func _activation_details(state: Dictionary, key: String, action: String) -> Dictionary:
+	return {
+		"text": _activation_prompt(state,key,action),
+		"action": state.phase == "fight" and state.economy[key+"_wave"] != state.wave,
+		"color": PROJECTS[key].color,
+	}
 
 static func _activation_prompt(state: Dictionary, key: String, action: String) -> String:
 	var seconds: float = state.economy[key + "_until"] - state.time
@@ -236,6 +259,7 @@ static func _pay(sim, id: int, price: int) -> bool:
 		sim._notice(id, "Il manque %d crédits" % (price - p.cash))
 		return false
 	p.cash -= price
+	sim.events.append({"type": "economy_payment", "id": id, "cost": price})
 	return true
 
 static func _buy_reward(sim, id: int, rarity: String, pos: Vector2) -> void:
@@ -291,5 +315,6 @@ static func _activate(sim, id: int, key: String, duration: float) -> void:
 	if key == "generator":
 		state.economy.generator_owner = id
 		state.economy.generator_pulse = state.time
+	sim.events.append({"type": "economy_activate", "id": id, "project": key, "duration": duration})
 	for teammate: int in state.players:
 		sim._notice(teammate, "%s actif pendant %d s" % [PROJECTS[key].name, int(duration)])

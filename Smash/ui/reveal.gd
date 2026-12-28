@@ -14,7 +14,7 @@ const EXPLAIN := {
 	"damage":"Dégâts de base +15 %",
 	"supplies":"+35 PV",
 	"shield":"Invulnérable pendant 8 s",
-	"rear_shot":"Tir arrière · dégâts cumulables",
+	"rear_shot":"Tir arrière · 50 % des dégâts",
 	"heavy_damage":"Jusqu’à +30 % de dégâts",
 	"double_shot":"Seconde salve · dégâts cumulables",
 	"reload_up":"Temps de rechargement −8 %",
@@ -35,34 +35,35 @@ const EXPLAIN := {
 	"armor_piercing":"10 % de chances de traverser une cible",
 	"last_round":"Dernière balle · dégâts +50 %",
 	"hardened":"Dégâts reçus −5 %",
-	"ricochet":"20 % de rebondir à 50 % des dégâts",
+	"ricochet":"20 % de rebondir · 50 % des dégâts",
 	"incendiary":"15 % de brûler la cible pendant 3 s",
 	"cold_blood":"Cadence +15 % sous 35 % des PV",
-	"combat_medic":"Réanime les alliés en 7 s",
+	"down_sidearm":"Arme de secours disponible à terre",
+	"combat_medic":"Réanime les alliés en 5,5 s",
 	"cryo":"15 % de ralentir de 25 % pendant 2 s",
-	"survival_instinct":"Vitesse +20 % après un coup reçu",
-	"side_shot":"Un tir sur cinq touche aussi les côtés",
+	"survival_instinct":"Après un coup : vitesse +20 % · 1,5 s",
+	"side_shot":"Tous les 5 tirs · côtés à 50 %",
 	"predator":"Dégâts +15 % sur une cible sous 30 %",
 	"ammo_economy":"15 % de tirer sans consommer",
-	"adrenaline":"10 éliminations rapides · vitesse +12 %",
+	"adrenaline":"10 morts en 5 s · vitesse +12 % (4 s)",
 	"proximity_detector":"Indique les menaces proches masquées",
-	"explosive_charge":"Un tir sur douze explose à l’impact",
+	"explosive_charge":"Tous les 12 tirs · explosion à 40 %",
 	"sentinel_drone":"Tir de soutien toutes les 0,8 s",
-	"second_chance":"Une réanimation automatique par partie",
-	"fan_shot":"Deux projectiles obliques par tir",
+	"second_chance":"Après 5 s à terre · 30 % des PV (×1)",
+	"fan_shot":"Deux tirs à ±20° · 30 % chacun",
 	"magnetic_field":"Attire les bonus ordinaires à 5 m",
-	"vampirism":"+1 PV toutes les trois éliminations",
-	"electric_discharge":"Une décharge en chaîne toutes les 15 s",
-	"ghost_shooter":"Traverse un ennemi supplémentaire",
-	"reactive_armor":"Annule un coup toutes les 25 s",
-	"last_stand":"Cadence et vitesse si un allié tombe",
+	"vampirism":"+1 PV tous les 3 morts · 10 PV/10 s",
+	"electric_discharge":"4 ennemis étourdis 0,7 s · toutes les 15 s",
+	"ghost_shooter":"Traverse +1 ennemi · dégâts −30 %",
+	"reactive_armor":"Bloque et repousse · toutes les 25 s",
+	"last_stand":"Allié à terre · cadence +25 % · vitesse +15 %",
 	"tactical_reload":"+40 % du chargeur tous les 20 morts",
 	"gravity_pulse":"Repousse à 4 m · recharge 25 s",
 	"holographic_decoy":"Copie le soldat 4 s · recharge 35 s",
-	"spectral_phase":"Traverse les zombies 2 s · recharge 30 s",
-	"rescue_beacon":"Soigne les alliés 6 s · recharge 60 s",
-	"cosmic_overcharge":"Tirs gratuits 5 s · recharge 45 s",
-	"temporal_wave":"Ralentit de 50 % · recharge 40 s"
+	"spectral_phase":"Traverse les zombies 2 s sans tir · 30 s",
+	"rescue_beacon":"Alliés proches : +5 PV/s pendant 6 s · 60 s",
+	"cosmic_overcharge":"Cadence +30 % et tirs gratuits · 5 s / 45 s",
+	"temporal_wave":"Ralentit de 50 % à 5 m · 4 s / 40 s"
 }
 var scene := SubViewport.new()
 var chest := Chest.new()
@@ -257,13 +258,29 @@ func _draw() -> void:
 		var title: String = Loot.REWARDS.get(current.reward,{}).get("name","Récompense")
 		if current.reward == "gold_weapon":
 			title = current.get("weapon","ARME")+" EN OR"
-		txt(0,88,title.to_upper(),bold,22,WHITE,.5,245)
+		txt(0,82,title.to_upper(),bold,22,WHITE,.5,245)
 		var explanation: String = EXPLAIN.get(current.reward,"")
 		match current.reward:
 			"bowie": explanation = controls.prompt("knife")+" · "+explanation
 			"grenade": explanation = controls.prompt("grenade")+" · "+explanation
 			"decoy": explanation = controls.prompt("decoy")+" · "+explanation
-	if Loot.REWARDS.get(current.reward,{}).get("active",false):
-		explanation = controls.prompt("roll")+" · "+explanation
-		txt(0,110,explanation,body,15,shade,.5,244)
+		if Loot.REWARDS.get(current.reward,{}).get("active",false):
+			explanation = controls.prompt("roll")+" · "+explanation
+		var lines := _description_lines(explanation)
+		for index in lines.size():
+			txt(0,107+index*15-(lines.size()-1)*6,lines[index],body,15,shade,.5,244)
 	draw_set_transform(Vector2.ZERO)
+
+func _description_lines(description: String) -> Array[String]:
+	var lines: Array[String] = []
+	var current_line := ""
+	for word in description.split(" ",false):
+		var next := word if current_line.is_empty() else current_line+" "+word
+		if not current_line.is_empty() and span(body,15,next) > 242.0:
+			lines.append(current_line)
+			current_line = word
+		else:
+			current_line = next
+	if not current_line.is_empty():
+		lines.append(current_line)
+	return lines

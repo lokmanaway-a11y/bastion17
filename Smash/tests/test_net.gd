@@ -4,6 +4,9 @@ extends SceneTree
 const Session = preload("res://game/network.gd")
 const Simulation = preload("res://game/simulation.gd")
 const Catalog = preload("res://game/catalog.gd")
+const Arena = preload("res://game/arena.gd")
+const Economy = preload("res://game/economy.gd")
+const START_CASH := 5000
 var net := Session.new()
 var sim := Simulation.new()
 var server := false
@@ -19,6 +22,8 @@ var count := 4
 var use_ws := false
 var reject := false
 var opened := false
+var bought_weapon := false
+var contributed := false
 var awards := 0
 var reward := ""
 var seen_reward := false
@@ -74,10 +79,12 @@ func _room():
 			if entry.cls != entry.name.trim_prefix("P").to_int()-1:
 				return
 		sim.start(net.roster)
+		sim.state.armory_pos = Arena.ARMORY_SITES[2]
+		sim._rebuild_geometry()
 		for p in sim.state.players.values():
-			p.cash = 1800
+			p.cash = START_CASH
+			p.pos = sim.state.armory_pos
 			if p.name == "P2":
-				p.pos = Vector2(14,0)
 				p.grenades = 2
 				sim._apply_chest_reward(p,"cosmic","decoy")
 		net.launch(sim.state)
@@ -116,9 +123,15 @@ func _receive(snapshot, effects):
 	if snapshot.time > 0.6 and not opened and slot == 2:
 		net.send_input(Vector2.ZERO,Vector2.UP,false,-1,false,true,false)
 		opened = true
+	if snapshot.time > 0.9 and not bought_weapon and slot == 2 and snapshot.opened.has(2):
+		net.send_input(Vector2.ZERO,Vector2.UP,false,-1,false,true,false)
+		bought_weapon = true
 	if snapshot.time > 1.0 and not thrown and slot == 2:
 		net.send_input(Vector2.ZERO,Vector2.UP,false,-1,false,false,false,false,true,true,true)
 		thrown = true
+	if snapshot.time > 1.65 and not contributed and slot == 2:
+		net.send_input(Vector2.ZERO,Vector2.UP,false,-1,false,true,false)
+		contributed = true
 	if snapshot.time > 1.45 and last_mag < 0:
 		last_mag = p.mag
 	if snapshot.time > 1.85 and last_mag == p.mag:
@@ -128,8 +141,14 @@ func _receive(snapshot, effects):
 			seen_reward = true
 		if player.name == "P2" and player.grenades == 1 and player.decoys == 0:
 			inventory_seen = true
-	var cost := Catalog.cost(0,0)+Catalog.cost(1,0)+Catalog.cost(2,0)+Catalog.cost(3,0)+(500 if slot == 2 else 0)
-	if frames > 5 and p.up.slice(0,4) == [1,1,1,1] and p.cash == 1800-cost and snapshot.opened.has(2) and p.pos.x > 3.0:
+	var cost := Catalog.cost(0,0)+Catalog.cost(1,0)+Catalog.cost(2,0)+Catalog.cost(3,0)
+	var peer_purchased := false
+	for player in snapshot.players.values():
+		if player.name == "P2":
+			peer_purchased = player.weapon_stage == 1 and player.weapon_annexes.has(2)
+	if slot == 2:
+		cost += Arena.DOORS[1].price + Catalog.weapon_cost(1) + Economy.CONTRIBUTION
+	if frames > 5 and p.up.slice(0,4) == [1,1,1,1] and p.cash == START_CASH-cost and snapshot.opened.has(2) and peer_purchased and snapshot.economy.projects.get("infirmary", 0) == Economy.CONTRIBUTION:
 		checks = true
 
 func _leave(id):
@@ -154,7 +173,7 @@ func _physics_process(dt):
 			if not purchased:
 				# Four consecutive purchases in one client frame.
 				for index in 4:
-					net.send_input(Vector2.RIGHT,Vector2.UP,false,index,false,slot==2 and index==0)
+					net.send_input(Vector2.RIGHT,Vector2.UP,false,index,false)
 				purchased = true
 			else:
 				net.send_input(Vector2.RIGHT,Vector2.UP,false,-1,false,false,frames > 3 and frames < 23)
@@ -163,11 +182,26 @@ func _physics_process(dt):
 	if ticks == 1:
 		sim.state.timer = 0.1
 		sim.state.freeze = 12.0
+	if ticks in [28, 48, 89]:
+		for p in sim.state.players.values():
+			if p.name != "P2":
+				continue
+			match ticks:
+				28: p.pos = Arena.DOORS[1].rect.get_center() + Vector2.LEFT * 1.5
+				48: p.pos = Arena.WEAPON_SITES[2]
+				89:
+					sim.state.opened.append(3)
+					sim._rebuild_geometry()
+					p.pos = Economy.PROJECTS.infirmary.pos
 	if ticks == 35:
 		for p in sim.state.players.values():
 			if p.name == "P2":
 				sim.state.drops[expected_drop] = {"kind":"chest","pos":p.pos,"ttl":12.0,"scope":"personal","owner":0,"rarity":"cosmic"}
 	net.prepare_inputs()
+	if ticks >= 28:
+		for id in sim.state.players:
+			if sim.state.players[id].name == "P2" and net.inputs.has(id):
+				net.inputs[id].move = Vector2.ZERO
 	sim.step(dt,net.inputs)
 	if ticks == 130:
 		sim.state.phase = "over"

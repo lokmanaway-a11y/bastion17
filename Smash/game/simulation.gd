@@ -233,10 +233,12 @@ func _prepare_wave() -> void:
 		for i in count:
 			if state.dogs and state.boss_kind != "symbiote":
 				_pending.append("dog")
+			elif _rng.randf() < BIG_BROTHER_CHANCE:
+				_pending.append("big_brother")
 			elif _rng.randf() < minf(0.62, 0.08 + state.wave * 0.07):
 				_pending.append("runner")
 			else:
-				_pending.append("big_brother" if _rng.randf() < BIG_BROTHER_CHANCE else "zombie")
+				_pending.append("zombie")
 	if state.wave >= _next_special_wave and state.boss_kind != "wendigo":
 		_pending.insert(_pending.size() / 2, _next_special_kind)
 		_next_special_kind = "white_lady" if _next_special_kind == "draugr" else "draugr"

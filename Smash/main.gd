@@ -333,10 +333,12 @@ func _physics_process(dt: float) -> void:
 		move = _movement()
 		aim = _aim_direction()
 		action = controls.button(JOY_BUTTON_LEFT_SHOULDER) if controls.gamepad else Input.is_physical_key_pressed(KEY_E)
-	if state.players[net.local_id].hp <= 0:
+	var player: Dictionary = state.players[net.local_id]
+	var can_fire: bool = player.hp > 0 or player.get("down_sidearm",false)
+	if not can_fire:
 		_held = false
 		_pressed = false
-	var fire: bool = not _paused and state.players[net.local_id].hp > 0 and (_pressed or _held or _pad_pressed or controls.fire())
+	var fire: bool = not _paused and can_fire and (_pressed or _held or _pad_pressed or controls.fire())
 	if net.host:
 		net.inputs[1] = {"move":move, "aim":aim, "action":action or _interact, "upgrade":upgrade, "reload":_reload, "fire":fire,
 			"roll":_roll,"cycle_perk":_cycle_perk,"grenade":_grenade,"decoy":_decoy,"knife":_knife}
@@ -393,10 +395,12 @@ func _process(dt: float) -> void:
 
 func _render(dt: float) -> void:
 	# Apply the current aim after network polling, even on frames without a physics tick.
-	if not net.host and not _paused and not _ended and state.players[net.local_id].hp > 0:
-		var aim := _aim_direction()
-		if not aim.is_zero_approx():
-			state.players[net.local_id].aim = aim
+	if not net.host and not _paused and not _ended:
+		var player: Dictionary = state.players[net.local_id]
+		if player.hp > 0 or player.get("down_sidearm",false):
+			var aim := _aim_direction()
+			if not aim.is_zero_approx():
+				player.aim = aim
 	world.render(state,net.local_id,dt)
 	ui.hud.sight = world.sight
 	if controls.gamepad:

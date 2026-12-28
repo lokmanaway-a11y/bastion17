@@ -79,7 +79,8 @@ func _test_schedule() -> void:
 			_expect(sim._pending == ["wendigo"] and not sim.state.dogs, "Le Wendigo constitue à lui seul sa manche")
 		sim._prepare_wave()
 	_expect(last_boss >= 194 and last_dogs >= 192, "Les manches spéciales se poursuivent")
-	_expect(boss_order.slice(0, 4) == Simulation.LARGE_ENEMIES, "Rotation de quatre boss distincts")
+	_expect(Simulation.LARGE_ENEMIES.all(func(kind): return boss_order.slice(0, 4).has(kind)),
+		"Rotation de quatre boss distincts dès le premier cycle")
 	var varied := false
 	for i in range(4, boss_order.size() - 3, 4):
 		var rotation := boss_order.slice(i, i + 4)
@@ -87,6 +88,15 @@ func _test_schedule() -> void:
 			and boss_order[i - 1] != rotation[0], "Les quatre grands boss reviennent, sans répétition immédiate")
 		varied = varied or rotation != boss_order.slice(0, 4)
 	_expect(varied and last_elite_boss > 10, "L'ordre des grands boss varie et les militaires reviennent")
+	var first_cycles := {}
+	for seed_value in [13, 17, 26, 42]:
+		sim._rng.seed = seed_value
+		sim.start({1: {"name": "Ada", "cls": 0}})
+		var cycle: Array = sim._large_bosses.duplicate()
+		first_cycles[str(cycle)] = true
+		_expect(sim.state.economy.next_boss_kind == cycle.front(),
+			"Le premier boss annoncé correspond au cycle mélangé")
+	_expect(first_cycles.size() > 1, "Le premier cycle varie entre deux parties")
 
 func _test_weapons() -> void:
 	var pistols := ["M9", "Glock 18", "Revolver", "G18C", "Desert Eagle", "FN Five-seveN"]
@@ -708,7 +718,7 @@ func _test_bosses() -> void:
 	_expect(wendigo.dash_time > 0.0 and wendigo.pos == old_pos, "Le Wendigo ne se téléporte pas")
 	sim._step_enemies(sim._living(), 1.0)
 	_expect(wendigo.pos.is_equal_approx(wendigo.windup_target) and p.hp == p.max_hp, "La charge peut être esquivée latéralement")
-	p.pos = Vector2(10, -5)
+	p.pos = Vector2(11.4, -5)
 	sim.state.freeze = 10.0
 	old_pos = wendigo.pos
 	sim._step_enemies(sim._living(), DT)

@@ -55,6 +55,7 @@ const RACLURE_ARM_EXTENSION := 0.14
 const SYMBIOTE_GROWTH := 0.32
 const SYMBIOTE_MAX_FEEDS := 8
 const SYMBIOTE_BODY_RADIUS := 1.24
+const ROUTE_CACHE_LIMIT := 1024
 const LARGE_ENEMIES := ["wendigo", "symbiote", "boss", "raclure"]
 const ELITE_RANGE := 14.0
 const ELITE_WINDUP := 0.95
@@ -70,8 +71,8 @@ var _brains: Dictionary = {}
 var _solids: Array
 var _grid: AStarGrid2D
 var _boss_grid: AStarGrid2D
-var _raclure_grid: AStarGrid2D
-var _symbiote_grid: AStarGrid2D
+var _navigation_grids: Dictionary
+var _route_paths: Dictionary
 var _pending: Array[String] = []
 var _serial := 0
 var _spawn_timer := 0.0
@@ -102,7 +103,7 @@ func start(roster: Dictionary) -> void:
 	_next_boss = _rng.randi_range(4, 6)
 	_next_dogs = _rng.randi_range(2, 8)
 	_boss_count = 0
-	_large_bosses = LARGE_ENEMIES.duplicate()
+	_large_bosses.clear()
 	_last_large_boss = ""
 	_next_elite_boss = _rng.randi_range(4, 5)
 	_next_special_wave = _rng.randi_range(5, 7)
@@ -1417,17 +1418,17 @@ func _step_enemies(alive: Array, dt: float) -> void:
 		if aggro_target == 0 and Cosmiques.is_zombie(e) and not decoys.is_empty():
 			var lure := _nearest_decoy(e.pos, decoys, e.kind == "dog")
 			if not lure.is_empty():
-				_chase_point(e, ai, lure.pos, pushes[i], dt, _grid, 1.0)
+				_chase_point(e, ai, lure.pos, pushes[i], dt, 1.0)
 				continue
 		if ai.escort != 0 and state.enemies.has(ai.escort):
 			var leader: Dictionary = state.enemies[ai.escort]
 			var formation := Vector2.from_angle(float(ids[i] % WHITE_LADY_ESCORT) * TAU / WHITE_LADY_ESCORT)
 			var destination := _slide(leader.pos, formation.rotated(leader.aim.angle()) * 1.45, ai.radius)
 			if not alive.any(func(p): return e.pos.distance_squared_to(p.pos) < 4.0):
-				_chase_point(e, ai, destination, pushes[i], dt, _grid, 0.25)
+				_chase_point(e, ai, destination, pushes[i], dt, 0.25)
 				continue
 		if e.kind == "symbiote" and e.windup <= 0.0 and state.enemies.has(ai.food):
-			_chase_point(e, ai, state.enemies[ai.food].pos, pushes[i], dt, _symbiote_grid, 0.0)
+			_chase_point(e, ai, state.enemies[ai.food].pos, pushes[i], dt, 0.0)
 			continue
 		var nearest := INF
 		var target: Dictionary = {}
@@ -1526,16 +1527,21 @@ func _nearest_decoy(pos: Vector2, decoys: Array, cosmic_only := false) -> Dictio
 			result = item
 	return result
 
-func _chase_point(e: Dictionary, ai: Dictionary, destination: Vector2, push: Vector2, dt: float, grid: AStarGrid2D, stopping_range: float) -> void:
+func _route_velocity(pos: Vector2, destination: Vector2, ai: Dictionary, dt: float) -> Vector2:
+	ai.route -= dt
+	if ai.route <= 0.0:
+		ai.route = _rng.randf_range(0.18, 0.31)
+		ai.waypoint = _waypoint(pos, destination, ai.radius)
+	var offset: Vector2 = ai.waypoint - pos
+	return offset.limit_length(ai.speed * dt) / dt
+
+func _chase_point(e: Dictionary, ai: Dictionary, destination: Vector2, push: Vector2, dt: float, stopping_range: float) -> void:
 	var movement := push
 	var direction: Vector2 = e.pos.direction_to(destination)
 	if e.pos.distance_squared_to(destination) > stopping_range * stopping_range:
-		ai.route -= dt
-		if ai.route <= 0.0 or ai.waypoint.distance_squared_to(e.pos) < 0.07:
-			ai.route = _rng.randf_range(0.18, 0.31)
-			ai.waypoint = _waypoint(e.pos, destination, ai.radius, grid)
-		direction = e.pos.direction_to(ai.waypoint)
-		movement += direction * ai.speed
+		var velocity := _route_velocity(e.pos, destination, ai, dt)
+		direction = velocity.normalized()
+		movement += velocity
 	else:
 		ai.route = 0.0
 	if not direction.is_zero_approx():
@@ -1545,6 +1551,10 @@ func _chase_point(e: Dictionary, ai: Dictionary, destination: Vector2, push: Vec
 func _feed_symbiote(eid: int, alive: Array, dt: float) -> void:
 	var e: Dictionary = state.enemies[eid]
 	var ai: Dictionary = _brains[eid]
+	var grown_radius := minf(SYMBIOTE_BODY_RADIUS, BOSS_RADIUS + e.absorbed * 0.075)
+	if grown_radius > ai.radius and _cast(e.pos, Vector2.ZERO, 1.0, grown_radius) >= 1.0:
+		ai.radius = grown_radius
+		ai.route = 0.0
 	ai.food = 0
 	ai.feed_timer = maxf(0.0, ai.feed_timer - dt)
 	ai.infest_attack = maxf(0.0, ai.infest_attack - dt)
@@ -1580,7 +1590,6 @@ func _feed_symbiote(eid: int, alive: Array, dt: float) -> void:
 	e.absorbed += 1
 	e.scale += SYMBIOTE_GROWTH
 	e.radius += 0.32
-	ai.radius = minf(SYMBIOTE_BODY_RADIUS, BOSS_RADIUS + e.absorbed * 0.075)
 	if e.absorbed == 4:
 		e.infested_room = room
 		e.infested_pos = e.pos
@@ -1622,24 +1631,16 @@ func _hunt(e: Dictionary, ai: Dictionary, target: Dictionary, alive: Array, dist
 		e.melee_time = 0.32
 		ai.attack = 0.9 if e.kind == "dog" else 1.05
 	var velocity := Vector2.ZERO
-	ai.route -= dt
 	if can_reach and distance < ai.radius + 0.53:
+		ai.route = 0.0
 		velocity = -direction * maxf(0, ai.radius + PLAYER_RADIUS - distance) * 4.0
 	else:
-		if ai.route <= 0 or ai.waypoint.distance_squared_to(e.pos) < 0.07:
-			ai.route = _rng.randf_range(0.18, 0.31)
-			var grid := _grid
-			if e.kind == "symbiote":
-				grid = _symbiote_grid
-			elif boss:
-				grid = _boss_grid
-			var destination: Vector2 = target.pos
-			if (e.variant == "blocker" or e.variant == "two_headed") and distance > 2.8:
-				var lead := 0.78 if e.variant == "blocker" else 0.58
-				destination = _slide(target.pos, (target.velocity * lead).limit_length(4.0), PLAYER_RADIUS)
-			ai.waypoint = _waypoint(e.pos, destination, ai.radius, grid)
-		direction = e.pos.direction_to(ai.waypoint)
-		velocity = direction * ai.speed
+		var destination: Vector2 = target.pos
+		if ai.route <= dt and (e.variant == "blocker" or e.variant == "two_headed") and distance > 2.8:
+			var lead := 0.78 if e.variant == "blocker" else 0.58
+			destination = _slide(target.pos, (target.velocity * lead).limit_length(4.0), PLAYER_RADIUS)
+		velocity = _route_velocity(e.pos, destination, ai, dt)
+		direction = velocity.normalized()
 	if not direction.is_zero_approx():
 		e.aim = direction
 	var motion := (velocity + push).limit_length(ai.speed) * dt * _enemy_slow(e)
@@ -1691,7 +1692,7 @@ func _hunt_raclure(eid: int, e: Dictionary, ai: Dictionary, target: Dictionary, 
 		_hurt(target, 24 + mini(24, state.wave))
 		e.melee_time = 0.32
 		ai.attack = 1.25
-	_chase_point(e, ai, target.pos, push, dt, _raclure_grid, 1.05)
+	_chase_point(e, ai, target.pos, push, dt, 1.05)
 
 func _release_player(id: int) -> void:
 	var player: Dictionary = state.players.get(id, {})
@@ -1759,7 +1760,7 @@ func _hunt_wendigo(e: Dictionary, ai: Dictionary, nearest: Dictionary, alive: Ar
 		_wendigo_knockback(e, target, ai.damage, 2.15)
 		ai.contact = 0.92
 	ai.speed = maxf(ai.base_speed, _player_move_speed(target))
-	_chase_point(e, ai, target.pos, push, dt, _boss_grid, 0.95)
+	_chase_point(e, ai, target.pos, push, dt, 0.95)
 
 func _step_wendigo_dash(e: Dictionary, ai: Dictionary, dt: float) -> void:
 	var start: Vector2 = e.pos
@@ -1805,14 +1806,12 @@ func _hunt_elite(e: Dictionary, ai: Dictionary, target: Dictionary, alive: Array
 		e.fire_reach = _cast(e.pos, e.aim, ELITE_RANGE)
 		return
 	var movement := Vector2.ZERO
-	ai.route -= dt
 	if not visible or distance > 9.0:
-		if ai.route <= 0.0 or ai.waypoint.distance_squared_to(e.pos) < 0.07:
-			ai.route = _rng.randf_range(0.18, 0.31)
-			ai.waypoint = _waypoint(e.pos, target.pos, ai.radius, _grid)
-		movement = e.pos.direction_to(ai.waypoint) * ai.speed
-	elif distance < 5.0:
-		movement = -direction * ai.speed * 0.72
+		movement = _route_velocity(e.pos, target.pos, ai, dt)
+	else:
+		ai.route = 0.0
+		if distance < 5.0:
+			movement = -direction * ai.speed * 0.72
 	if not direction.is_zero_approx():
 		e.aim = direction
 	e.pos = _slide(e.pos, (movement + push).limit_length(ai.speed) * dt, ai.radius)
@@ -1879,26 +1878,36 @@ func _rebuild_geometry() -> void:
 	_solids = Arena.obstacles(state.opened, state.armory_pos)
 	_grid = _make_grid(Arena.BOUNDS, MOB_RADIUS)
 	_boss_grid = _make_grid(Arena.BOUNDS, BOSS_RADIUS)
-	_raclure_grid = _make_grid(Arena.BOUNDS, 0.92)
-	_symbiote_grid = _make_grid(Arena.BOUNDS, SYMBIOTE_BODY_RADIUS)
+	_navigation_grids = {MOB_RADIUS: _grid, BOSS_RADIUS: _boss_grid}
+	_route_paths.clear()
 	for brain: Dictionary in _brains.values():
 		brain.route = 0.0
 
-func _waypoint(pos: Vector2, dest: Vector2, radius: float, grid: AStarGrid2D) -> Vector2:
-	if _cast(pos, dest - pos, 1.0, radius - 0.001) >= 1.0:
+func _waypoint(pos: Vector2, dest: Vector2, radius: float) -> Vector2:
+	var padding := radius - 0.001
+	if _cast(pos, dest - pos, 1.0, padding) >= 1.0:
 		return dest
-	var start_cell := _nearest_free(grid, pos)
-	var end_cell := _nearest_free(grid, dest)
-	var path := grid.get_point_path(start_cell, end_cell)
-	if path.is_empty():
-		return dest
+	if not _navigation_grids.has(radius):
+		_navigation_grids[radius] = _make_grid(Arena.BOUNDS, radius)
+	var grid: AStarGrid2D = _navigation_grids[radius]
+	var start_cell := _nearest_free(grid, pos, padding)
+	var end_cell := _nearest_free(grid, dest, 0.0)
+	if start_cell == Vector2i.MAX or end_cell == Vector2i.MAX:
+		return pos
+	var key := Vector4i(start_cell.x, start_cell.y, end_cell.x, end_cell.y)
+	if not _route_paths.has(radius):
+		_route_paths[radius] = {}
+	var paths: Dictionary = _route_paths[radius]
+	if not paths.has(key):
+		if paths.size() >= ROUTE_CACHE_LIMIT:
+			paths.clear()
+		paths[key] = grid.get_point_path(start_cell, end_cell)
+	var path: PackedVector2Array = paths[key]
 	# Skip grid artefacts on open stretches, but never cut through a corner.
-	var waypoint := path[0]
-	for i in range(1, mini(path.size(), 8)):
-		if _cast(pos, path[i] - pos, 1.0, radius - 0.001) < 1:
-			break
-		waypoint = path[i]
-	return waypoint
+	for i in range(mini(path.size(), 8) - 1, -1, -1):
+		if _cast(pos, path[i] - pos, 1.0, padding) >= 1.0:
+			return path[i]
+	return pos
 
 # The same axis-aligned geometry drives shots, sliding collisions and pathfinding.
 # Expanding walls by each body's half-width lets us sweep its centre point.
@@ -1942,19 +1951,20 @@ func _make_grid(bounds: Rect2, radius: float) -> AStarGrid2D:
 		grid.fill_solid_region(Rect2i(lo, hi - lo + Vector2i.ONE).intersection(grid.region))
 	return grid
 
-func _nearest_free(grid: AStarGrid2D, pos: Vector2) -> Vector2i:
+func _nearest_free(grid: AStarGrid2D, pos: Vector2, padding := -1.0) -> Vector2i:
 	var cell := Vector2i((pos / CELL).round())
-	if grid.is_in_boundsv(cell) and not grid.is_point_solid(cell):
+	if grid.is_in_boundsv(cell) and not grid.is_point_solid(cell) and (
+		padding < 0.0 or _cast(pos, Vector2(cell) * CELL - pos, 1.0, padding) >= 1.0):
 		return cell
 	var best := INF
-	var result := cell
-	for x in range(cell.x - 2, cell.x + 3):
-		for y in range(cell.y - 2, cell.y + 3):
+	var result := Vector2i.MAX
+	for x in range(cell.x - 3, cell.x + 4):
+		for y in range(cell.y - 3, cell.y + 4):
 			var candidate := Vector2i(x, y)
 			if not grid.is_in_boundsv(candidate) or grid.is_point_solid(candidate):
 				continue
 			var d := pos.distance_squared_to(Vector2(candidate) * CELL)
-			if d < best:
+			if d < best and (padding < 0.0 or _cast(pos, Vector2(candidate) * CELL - pos, 1.0, padding) >= 1.0):
 				best = d
 				result = candidate
 	return result

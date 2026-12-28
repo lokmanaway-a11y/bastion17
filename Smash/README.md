@@ -33,7 +33,7 @@ Déplace la souris pour viser. Clique pour tirer ou maintiens le bouton gauche p
 | E | LB | Acheter un sas à 2,5 m ou utiliser un coffre d’armes ou un poste à portée |
 | E maintenu | LB maintenu | Réanimer un allié à 2,2 m |
 | Tab | Clic du stick gauche | Afficher ou masquer le panneau d’améliorations |
-| 1 à 4 | Croix ↑ → ↓ ← | Acheter vitesse, cadence, perforation ou dégâts lorsque le panneau est ouvert |
+| 1 à 4 | Croix ↑ → ↓ ← | Acheter vitesse, cadence, perforation ou dégâts à l’armurerie lorsque le panneau est ouvert |
 | 5 à 7 | LT + croix ↑ → ↓ | Acheter visière, torse ou jambières à l’armurerie |
 | Maj | B | Activer la capacité cosmique équipée, roulade comprise |
 | C | — | Changer de capacité cosmique équipée |
@@ -99,7 +99,7 @@ En solo, la première manche compte 19 ennemis. Chaque soldat supplémentaire au
 
 Une **meute de chiens zombies** remplace en général les ennemis ordinaires toutes les **2 à 8 manches**. Un **Grand Frère** peut remplacer un zombie ou un coureur dans **5 %** des cas. Le **Draugr** et la **Dame Blanche** apparaissent lors de certaines manches. La Dame Blanche arrive escortée par trois Petites Dames.
 
-Une rencontre de boss arrive toutes les **4 à 6 manches**. Le Colosse, le Wendigo, le Symbiote et La Longue Raclure apparaissent une fois par cycle, sans répétition immédiate. Le Colosse annonce sa frappe de zone, le Symbiote grossit en absorbant la horde et La Longue Raclure peut immobiliser un soldat à distance. Tire sur le bras tendu pour libérer ton allié. Le Wendigo arrive seul, disperse l’escouade au début du combat, poursuit sa cible au moins à la vitesse de celle-ci et annonce ses charges. Une escouade de **3 à 6 militaires d’élite** remplace le boss au quatrième ou au cinquième créneau, puis tous les trois à cinq créneaux. Abrite-toi quand les militaires annoncent leurs tirs.
+Une rencontre de boss arrive toutes les **4 à 6 manches**. Le Colosse, le Wendigo, le Symbiote et La Longue Raclure apparaissent une fois par cycle, dans un ordre aléatoire dès le premier cycle. Deux boss consécutifs sont toujours différents. Le Colosse annonce sa frappe de zone, le Symbiote grossit en absorbant la horde et La Longue Raclure peut immobiliser un soldat à distance. Tire sur le bras tendu pour libérer ton allié. Le Wendigo arrive seul, disperse l’escouade au début du combat, poursuit sa cible au moins à la vitesse de celle-ci et annonce ses charges. Une escouade de **3 à 6 militaires d’élite** remplace le boss au quatrième ou au cinquième créneau, puis tous les trois à cinq créneaux. Abrite-toi quand les militaires annoncent leurs tirs.
 
 Le brouillard de guerre masque les soldats, ennemis et coffres derrière les murs et les obstacles depuis ton point de vue. Le rayon de vision de départ vaut **80 %** de celui de la version précédente. Le radar légendaire ajoute une mini-carte et signale les ennemis que tu peux voir. Tant que le Wendigo est en vie, la vision est limitée à **3,7 m** autour de toi. Le radar et les repères des alliés sont désactivés.
 
@@ -115,7 +115,7 @@ Tu commences avec **une grenade explosive**. Elle explose en arrivant au sol. Tu
 
 Une élimination rapporte **38 crédits** pour un zombie, **45** pour un chien ou un coureur, **165** pour un militaire d’élite, **375** pour le Colosse, **431** pour le Wendigo et **488** pour le Symbiote. Une élimination au couteau rapporte environ **26 crédits supplémentaires**, selon l’arrondi du total. Le **Bowie**, obtenu dans un coffre légendaire, inflige davantage de dégâts que le couteau de départ. Les autres membres de l’équipe reçoivent chacun **15 crédits** par élimination alliée. La prime individuelle de fin de manche vaut **75 crédits**, puis **150 crédits** après l’ouverture du Terminal.
 
-Les améliorations sont individuelles et comportent **huit niveaux**, sauf les jambières qui en ont **six**. Ouvre le panneau avec **Tab** ou le **clic du stick gauche** pour acheter vitesse, cadence, perforation et dégâts où que tu sois. Pour les protections, approche-toi à **3 m** de l’armurerie avec une ligne de vue dégagée. Au début de chaque partie, l’hôte tire au sort un emplacement parmi quatre sites du Quai 17. Toute l’équipe peut y accéder dès le départ. Le HUD indique la direction de l’armurerie et affiche les protections à portée.
+Les améliorations sont individuelles et comportent **huit niveaux**, sauf les jambières qui en ont **six**. Pour acheter, approche-toi à **3,3 m** de l’armurerie avec une ligne de vue dégagée et sur le même niveau. Au clavier et à la souris, les sept cartes s’affichent automatiquement à portée, s’achètent d’un clic et se ferment quand tu t’éloignes. **Tab** masque ou réaffiche les quatre cartes d’arme. À la manette, utilise le **clic du stick gauche** pour afficher ou masquer ces quatre cartes. Au début de chaque partie, l’hôte tire au sort un emplacement parmi quatre sites du Quai 17. Toute l’équipe peut y accéder dès le départ et le HUD en indique la direction.
 
 | Touche | Amélioration et gain par niveau | Prix successifs en crédits |
 | --- | --- | --- |

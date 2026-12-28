@@ -19,11 +19,16 @@ const COMBO_SECONDS := 1.15
 const WEAPON_BOX := Vector2(278,100)
 const WEAPON_CHANGE_SECONDS := 1.2
 
-var show_reticle := true
+var show_reticle := true:
+	set(value):
+		show_reticle = value
+		if not value:
+			_armory_in_range = false
 var weapon_panel_open := false
 var pad_reticle := Vector2.ZERO
 var _state := {}
 var _local_id := 1
+var _armory_in_range := false
 var _note := ""
 var _tint := MINT
 var _notice_time := 0.0
@@ -73,6 +78,7 @@ func reset() -> void:
 	_funding_change = 0.0
 	show_reticle = true
 	weapon_panel_open = false
+	_armory_in_range = false
 	show()
 	queue_redraw()
 
@@ -92,6 +98,13 @@ func render(state: Dictionary, local_id: int, dt: float) -> void:
 	_funding_change = maxf(0.0,_funding_change-dt)
 	if local_id in state.players:
 		var player: Dictionary = state.players[local_id]
+		if show_reticle and not controls.gamepad:
+			var in_range := _near_armory(player)
+			if in_range != _armory_in_range:
+				weapon_panel_open = in_range
+			_armory_in_range = in_range
+		else:
+			_armory_in_range = false
 		var stage: int = player.weapon_stage
 		var annexes: Dictionary = player.get("weapon_annexes",{})
 		if _weapon_stage >= 0 and stage > _weapon_stage and annexes.size() > _annex_count:
@@ -501,7 +514,7 @@ func _player_status(p: Dictionary) -> void:
 
 
 func _shop(p: Dictionary) -> bool:
-	if p.hp <= 0 or p.get("grabbed_by",0) != 0:
+	if not show_reticle or p.hp <= 0 or p.get("grabbed_by",0) != 0:
 		return false
 	var boxes := _upgrade_boxes(p)
 	var over_upgrade := false
@@ -548,7 +561,7 @@ func _upgrade_boxes(p: Dictionary) -> Dictionary:
 
 
 func upgrade_at(pos: Vector2) -> int:
-	if not visible or _state.is_empty() or not _state.players.has(_local_id):
+	if not is_visible_in_tree() or not show_reticle or _state.is_empty() or not _state.players.has(_local_id):
 		return -1
 	var p: Dictionary = _state.players[_local_id]
 	if p.hp <= 0:

@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_test_gates(sim)
 	_test_armory(sim)
 	_test_weapon_sites(sim)
+	_test_depot_pursuit(sim)
 	_test_pursuit(sim)
 	print("Carte — %d contrôles, %d échecs." % [checks, failures])
 	quit(1 if failures else 0)
@@ -128,6 +129,48 @@ func _test_gates(sim: Simulation) -> void:
 			var cell := sim._nearest_free(grid, spawn.pos)
 			var path := grid.get_id_path(cell, Vector2i.ZERO)
 			_expect((not path.is_empty()) == accessible, "Accès au point %s selon le masque %d" % [spawn.pos, mask])
+
+func _test_depot_pursuit(sim: Simulation) -> void:
+	var player: Dictionary = sim.state.players[1]
+	player.shield = 60.0
+	for scenario: Array in [
+		["big_brother", Vector2(-28.08, 3.78), Vector2(-33.12, -8.36)],
+		["symbiote", Vector2(-34.38, -4.95), Vector2(-26.87, -2.46)]
+	]:
+		sim.state.opened = [4]
+		sim._rebuild_geometry()
+		player.pos = scenario[2]
+		sim._spawn(scenario[0], [player], scenario[1])
+		var enemy: Dictionary = sim.state.enemies[sim._serial]
+		var brain: Dictionary = sim._brains[sim._serial]
+		var clear := true
+		for i in 720:
+			sim._hunt(enemy, brain, player, [player], enemy.pos.distance_to(player.pos), Vector2.ZERO, 1.0 / 60)
+			clear = clear and _has_clearance(sim, enemy.pos, brain.radius - 0.001)
+			if brain.attack > 0.0 or enemy.windup > 0.0:
+				break
+		_expect(clear and (brain.attack > 0.0 or enemy.windup > 0.0),
+			"Le %s contourne les wagons sans traverser un obstacle" % scenario[0])
+		sim.state.enemies.clear()
+		sim._brains.clear()
+	sim.state.opened = []
+	sim._rebuild_geometry()
+	player.pos = Vector2(-12.0, 0)
+	sim._spawn("big_brother", [player], Vector2(-20, 0))
+	var enemy: Dictionary = sim.state.enemies[sim._serial]
+	var brain: Dictionary = sim._brains[sim._serial]
+	for i in 180:
+		sim._hunt(enemy, brain, player, [player], enemy.pos.distance_to(player.pos), Vector2.ZERO, 1.0 / 60)
+	_expect(enemy.pos.x <= -16.5 - brain.radius and brain.attack == 0.0, "Le sas fermé arrête un gros ennemi")
+	sim.state.opened = [4]
+	sim._rebuild_geometry()
+	for i in 360:
+		sim._hunt(enemy, brain, player, [player], enemy.pos.distance_to(player.pos), Vector2.ZERO, 1.0 / 60)
+		if brain.attack > 0.0:
+			break
+	_expect(enemy.pos.x > -15.5 and brain.attack > 0.0, "Le gros ennemi emprunte le sas dès son ouverture")
+	sim.state.enemies.clear()
+	sim._brains.clear()
 
 func _test_pursuit(sim: Simulation) -> void:
 	sim.state.opened = [1, 2, 3, 4]

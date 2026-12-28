@@ -401,7 +401,7 @@ func _render(dt: float) -> void:
 			var aim := _aim_direction()
 			if not aim.is_zero_approx():
 				player.aim = aim
-	world.render(state,net.local_id,dt)
+	world.render(state,net.local_id,dt,not net.host)
 	ui.hud.sight = world.sight
 	if controls.gamepad:
 		if world.has_method("aim_position"):

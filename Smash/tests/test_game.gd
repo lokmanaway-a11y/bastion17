@@ -167,6 +167,49 @@ func _check_sidearm(p: Dictionary) -> void:
 	expect(p.sidearm_reload > 0.0,"Le rechargement est transmis à l’arme de secours")
 
 
+func _check_depot_remote_motion() -> void:
+	game.sim.start({1: {"name":"Hôte","cls":0}, 2: {"name":"Client","cls":1}})
+	var initial: Dictionary = game.sim.state.duplicate(true)
+	initial.opened = [4]
+	var start := Vector2(-30.8, .45)
+	initial.players[2].pos = start
+	game.net.host = false
+	game.net.online = true
+	game.net.local_id = 2
+	game._start(initial)
+	var aim_point: Vector2 = game.world.aim_position(Vector2.RIGHT,2)
+	var snapshot := initial.duplicate(true)
+	snapshot.time += 3.0 * DT
+	var destination := start + Vector2(.42,.12)
+	snapshot.players[2].pos = destination
+	game._on_snapshot(snapshot,[])
+	for frame in range(1,4):
+		game._render(DT)
+		var rendered: Vector2 = game.world.heroes[2].root_pos
+		expect(rendered.is_equal_approx(start.lerp(destination, frame / 3.0)) and
+			is_equal_approx(game.world.camera.position.x,rendered.x),
+			"Le joueur et la caméra avancent entre les snapshots au Dépôt")
+		expect(game.world.aim_direction(aim_point,2).is_equal_approx(Vector2.RIGHT),
+			"Le déplacement du client conserve la direction du tir sous le viseur")
+	expect(game.state.players[2].pos == destination,"Le lissage reste visuel")
+	var missed_frame := snapshot.duplicate(true)
+	missed_frame.time += 6.0 * DT
+	var next := destination + Vector2(.6,0)
+	missed_frame.players[2].pos = next
+	game._on_snapshot(missed_frame,[])
+	for frame in range(1,7):
+		game._render(DT)
+		expect(game.world.heroes[2].root_pos.is_equal_approx(destination.lerp(next, frame / 6.0)),
+			"Une réception manquante conserve un mouvement progressif")
+	var jump := missed_frame.duplicate(true)
+	jump.time += 3.0 * DT
+	jump.players[2].pos = Vector2.ZERO
+	game._on_snapshot(jump,[])
+	game._render(DT)
+	expect(game.world.heroes[2].root_pos == Vector2.ZERO,"La caméra rejoint immédiatement une téléportation")
+	game._menu()
+
+
 func run():
 	game = load("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -221,8 +264,12 @@ func run():
 		step()
 		expect(p.up[0] == 0 and not game.ui.hud._upgrade_boxes(p).has(0),
 			"Les boosts d’arme exigent la proximité de l’armurerie")
+		key(KEY_TAB)
+		expect(not game.ui.hud.weapon_panel_open,"Tab referme le panneau")
 		p.pos = s.armory_pos
 		game._render(0.0)
+		expect(game.ui.hud.weapon_panel_open and game.ui.hud._upgrade_boxes(p).size() == 7,
+			"Les sept cartes s’ouvrent à portée sans Tab")
 		if cls == 0:
 			p.reload = 0.0
 			var ammo: int = p.mag
@@ -240,11 +287,17 @@ func run():
 		expect(s.time > before,"La partie avance pendant l’ouverture du panneau")
 		key(KEY_TAB)
 		expect(not game.ui.hud.weapon_panel_open,"Tab referme le panneau")
+		expect(game.ui.hud._upgrade_boxes(p).size() == 3,"Tab laisse les protections accessibles")
 		key(KEY_TAB)
 		key(KEY_ESCAPE)
 		expect(not game.ui.hud.weapon_panel_open,"La pause ferme le panneau")
 		key(KEY_ESCAPE)
+		game._render(0.0)
+		expect(game.ui.hud.weapon_panel_open,"Reprendre près du comptoir rouvre le panneau")
 		p.pos = Vector2.ZERO
+		game._render(0.0)
+		expect(not game.ui.hud.weapon_panel_open and game.ui.hud._upgrade_boxes(p).is_empty(),
+			"Sortir de portée ferme l’armurerie")
 		key(KEY_5)
 		step()
 		expect(p.up[Catalog.ARMORY_HELMET] == 0,"Portée de l’armurerie")
@@ -254,8 +307,8 @@ func run():
 			game._render(0.0)
 			var ammo: int = p.mag
 			var cards: Dictionary = game.ui.hud._upgrade_boxes(p)
-			expect(cards.size() == 3,"Trois cartes d’atelier près du comptoir")
-			for index in cards:
+			expect(cards.size() == 7,"Les sept cartes se rouvrent en revenant au comptoir")
+			for index in range(Catalog.ARMORY_HELMET,Catalog.UPGRADES.size()):
 				click(true,cards[index].get_center())
 				step(21)
 				click(false,Vector2.ZERO)
@@ -342,6 +395,7 @@ func run():
 		game._menu()
 		await process_frame
 		expect(game.ui.menu.visible and not game.world.sight.veil.visible,"Retour au menu")
+	_check_depot_remote_motion()
 	game.queue_free()
 	await process_frame
 	print("Scene / %d checks, %d failures" % [checks,failures])

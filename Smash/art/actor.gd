@@ -18,6 +18,7 @@ const EYE = Color("ff462c00")
 const CLAW = Color("ecce9e")
 const SKIN = Color("84b385")
 const BONE = Color("dbcb9c")
+const MAX_SNAPSHOT_BLEND := 0.10
 static var cache := {}
 static var weapon_cache := {}
 static var weapon_poses := {}
@@ -46,6 +47,12 @@ var folklore: Folklore
 var creature: Creature
 var bestiary: Bestiary
 var motion: SoldierMotion
+var _speed := 0.0
+var _snapshot_time := -1.0
+var _snapshot_start := Vector2.ZERO
+var _snapshot_target := Vector2.ZERO
+var _snapshot_elapsed := 0.0
+var _snapshot_duration := 0.0
 
 func setup(key:String, data:Dictionary, entity_id := 0):
 	kind = key
@@ -121,19 +128,42 @@ func setup(key:String, data:Dictionary, entity_id := 0):
 		flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		flash.albedo_color = Color("ffe6cd")
 
-func pose(data:Dictionary,dt:float,t:float,local:bool,target_position := Vector3.INF):
+func track(data: Dictionary, dt: float, t: float, local: bool, networked: bool) -> void:
 	var pos: Vector2 = data.pos
-	var movement := pos-root_pos
-	var blend := 1.0-exp(-dt*(41.0 if local else 24.0))
-	if movement.length_squared()>4.0:
-		blend = 1.0
-	root_pos += movement*blend
+	var last := root_pos
+	if networked:
+		root_pos = _network_position(pos, dt, t)
+	else:
+		var blend := 1.0 if pos.distance_squared_to(root_pos) > 4.0 else 1.0-exp(-dt*(41.0 if local else 24.0))
+		root_pos = root_pos.lerp(pos, blend)
 	position = Vector3(root_pos.x,Arena.ground_height(root_pos),root_pos.y)
 	var aim: Vector2 = data.aim
 	if aim.length_squared()>.01:
 		var yaw := atan2(aim.x,aim.y)
 		rotation.y = yaw if local else lerp_angle(rotation.y,yaw,minf(1,dt*22))
-	var speed := movement.length()*blend/maxf(dt,.001)
+	var distance := last.distance_to(root_pos)
+	_speed = distance / dt if dt > 0.0 and distance < 2.0 else 0.0
+
+func _network_position(pos: Vector2, dt: float, t: float) -> Vector2:
+	if _snapshot_time < 0.0:
+		_snapshot_time = t
+		_snapshot_target = pos
+		return pos
+	if t > _snapshot_time:
+		var interval := t - _snapshot_time
+		_snapshot_start = root_pos
+		# Fast travel and respawns should not sweep the camera across the map.
+		_snapshot_duration = 0.0 if pos.distance_to(_snapshot_target) > maxf(2.0,interval * 18.0) else minf(interval, MAX_SNAPSHOT_BLEND)
+		_snapshot_target = pos
+		_snapshot_time = t
+		_snapshot_elapsed = 0.0
+	if _snapshot_duration == 0.0:
+		return _snapshot_target
+	_snapshot_elapsed += dt
+	return _snapshot_start.lerp(_snapshot_target, minf(_snapshot_elapsed / _snapshot_duration, 1.0))
+
+func pose(data:Dictionary,dt:float,t:float,target_position := Vector3.INF):
+	var speed := _speed
 	stride = lerpf(stride,clampf(speed*.39,0,1),minf(dt*14,1))
 	phase += dt*(7.4+speed*1.666)/size_factor
 	if bestiary:
@@ -152,7 +182,7 @@ func pose(data:Dictionary,dt:float,t:float,local:bool,target_position := Vector3
 	var roll_left: float = data.get("roll_time",0.0)
 	if hero and roll_left > 0 and not grounded:
 		rolling = true
-		var roll_dir:Vector2 = data.get("roll_dir",aim)
+		var roll_dir:Vector2 = data.get("roll_dir",data.aim)
 		var progress := 1.0-clampf(roll_left/.38,0,1)
 		var tuck := sin(PI*progress)
 		var turn := Basis(Y,atan2(roll_dir.x,roll_dir.y)-rotation.y)

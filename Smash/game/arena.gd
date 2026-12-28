@@ -214,17 +214,22 @@ static func weapon_annex_at(pos: Vector2, opened: Array) -> int:
 static func cast_obstacles(solids: Array, origin: Vector2, direction: Vector2, reach: float, padding := 0.0) -> float:
 	var ix := 1.0 / direction.x if direction.x != 0.0 else 1e15
 	var iy := 1.0 / direction.y if direction.y != 0.0 else 1e15
+	var expansion := Vector2.ONE * padding
 	for wall: Rect2 in solids:
-		var low := wall.position - origin - Vector2.ONE * padding
-		var high := wall.end - origin + Vector2.ONE * padding
+		var low := wall.position - origin - expansion
+		var high := wall.end - origin + expansion
 		var near_x := (low.x if ix > 0 else high.x) * ix
+		var far_x := (high.x if ix > 0 else low.x) * ix
+		if near_x >= reach or far_x < 0.0:
+			continue
 		var near_y := (low.y if iy > 0 else high.y) * iy
 		var entry := maxf(0.0, maxf(near_x, near_y))
 		if entry >= reach:
 			continue
-		var far_x := (high.x if ix > 0 else low.x) * ix
 		var far_y := (high.y if iy > 0 else low.y) * iy
 		if entry <= minf(far_x, far_y):
+			if entry == 0.0:
+				return 0.0
 			reach = entry
 	return reach
 

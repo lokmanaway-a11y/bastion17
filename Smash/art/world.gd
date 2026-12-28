@@ -12,6 +12,10 @@ const Chest = preload("res://art/chest.gd")
 const Gear = preload("res://art/field_gear.gd")
 const PerkVisuals = preload("res://art/perk_visuals.gd")
 const VIEW_SIZE := 18.9
+const EARLY_ENEMY_MODELS := [
+	["zombie", ""], ["zombie", ""], ["zombie", ""], ["zombie", "wrapped"],
+	["dog", ""], ["dog", "two_headed"],
+]
 var sight := Sight.new()
 var markers := Markers.new()
 var stains := []
@@ -92,19 +96,51 @@ func _prepare_quay() -> void:
 		quay.hide()
 		add_child(quay)
 
-func _warm_play_assets(step := -1) -> void:
-	if not in_menu:
-		return
-	if step < 0:
-		_prepare_quay()
-	elif step < Catalog.CLASSES.size():
-		Actor.prepare_soldier(step)
-	elif step == Catalog.CLASSES.size():
+func _warm_play_assets() -> void:
+	_prepare_quay()
+	if DisplayServer.get_name() != "headless":
+		await _warm_enemy_materials()
+	for class_id in Catalog.CLASSES.size():
+		await get_tree().process_frame
+		if not in_menu:
+			return
+		Actor.prepare_soldier(class_id)
+	await get_tree().process_frame
+	if in_menu:
 		Folklore.prepare("white_lady")
-	else:
+	await get_tree().process_frame
+	if in_menu:
 		Folklore.prepare("draugr")
-		return
-	get_tree().process_frame.connect(_warm_play_assets.bind(step + 1), CONNECT_ONE_SHOT)
+
+func _warm_enemy_materials() -> void:
+	# Preload brings in the resources. Drawing one model per frame also warms
+	# the mesh, texture and material paths before it first appears in combat.
+	var viewport := SubViewport.new()
+	viewport.own_world_3d = true
+	viewport.size = Vector2i(64, 64)
+	viewport.msaa_3d = get_viewport().msaa_3d
+	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(viewport)
+	var preview_camera := Camera3D.new()
+	preview_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	preview_camera.size = 4.0
+	preview_camera.position = Vector3(0, 3.2, 6.0)
+	viewport.add_child(preview_camera)
+	preview_camera.look_at(Vector3.UP)
+	preview_camera.make_current()
+	var preview_light := sun.duplicate() as DirectionalLight3D
+	viewport.add_child(preview_light)
+	for id in EARLY_ENEMY_MODELS.size():
+		await get_tree().process_frame
+		var model: Array = EARLY_ENEMY_MODELS[id]
+		# Consecutive IDs select each of the three base zombie models.
+		var actor := Actor.new()
+		actor.setup(model[0], {"pos": Vector2.ZERO, "variant": model[1]}, id)
+		viewport.add_child(actor)
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		actor.queue_free()
+	viewport.queue_free()
 
 func show_game():
 	in_menu = false
@@ -156,7 +192,7 @@ func aim_position(direction: Vector2, local_id: int) -> Vector2:
 	var reach := direction.normalized()*5.4
 	return camera.unproject_position(actor.position+Vector3(reach.x,1.35,reach.y))
 
-func _entities(group:Dictionary,data:Dictionary,dt:float,t:float,local_id:int):
+func _entities(group:Dictionary,data:Dictionary,dt:float,t:float,local_id:int,networked:bool):
 	for id in group.keys():
 		if not data.has(id):
 			group[id].queue_free()
@@ -168,20 +204,16 @@ func _entities(group:Dictionary,data:Dictionary,dt:float,t:float,local_id:int):
 			actor.setup(record.get("kind","soldier"),record,id)
 			active.add_child(actor)
 			group[id] = actor
-		var target := Vector3.INF
-		var victim: Actor = heroes.get(record.get("capture_target", 0))
-		if victim:
-			target = victim.position + Vector3.UP * 1.36
-		group[id].pose(record,dt,t,id==local_id,target)
+		group[id].track(record,dt,t,id==local_id,networked)
 
-func render(state:Dictionary,local_id:int,dt:float):
+func render(state:Dictionary,local_id:int,dt:float,networked := false):
 	if in_menu or state.is_empty():
 		return
 	var armory: Vector2 = state.armory_pos
 	quay.armory.position = Vector3(armory.x,Arena.ground_height(armory),armory.y)
 	quay.set_open(state.opened,dt)
-	_entities(heroes,state.players,dt,state.time,local_id)
-	_entities(mobs,state.enemies,dt,state.time,-1)
+	_entities(heroes,state.players,dt,state.time,local_id,networked)
+	_entities(mobs,state.enemies,dt,state.time,-1,networked)
 	var viewer := local_id
 	if state.players[local_id].life == "dead":
 		for id in heroes:
@@ -196,14 +228,22 @@ func render(state:Dictionary,local_id:int,dt:float):
 		var actor: Actor = heroes[id]
 		var player: Dictionary = state.players[id]
 		actor.visible = player.life != "dead" and (id == viewer or sight.visible_at(actor.root_pos))
+		actor.pose(player,dt,state.time)
 		_present_player_perks(actor, player, state.time)
 	for id in mobs:
 		var actor: Actor = mobs[id]
 		var enemy: Dictionary = state.enemies[id]
 		var wendigo: bool = enemy.kind == "wendigo"
 		actor.visible = sight.visible_at(actor.root_pos, Sight.WENDIGO_VISIBLE_RANGE if wendigo else 0.0)
+		if not actor.visible:
+			continue
+		var target := Vector3.INF
+		var victim: Actor = heroes.get(enemy.get("capture_target",0))
+		if victim:
+			target = victim.position + Vector3.UP * 1.36
+		actor.pose(enemy,dt,state.time,target)
 		_present_enemy_perks(actor, enemy, state.time)
-		if wendigo and actor.visible:
+		if wendigo:
 			var distance := eye.distance_to(actor.root_pos)
 			var penumbra := smoothstep(Sight.WENDIGO_RADIUS * .89,Sight.WENDIGO_RADIUS,distance) if blackout else 0.0
 			actor.creature.set_penumbra(penumbra)

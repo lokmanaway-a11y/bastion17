@@ -15,6 +15,7 @@ var caster := Node2D.new()
 var veil := ColorRect.new()
 var _camera: Camera3D
 var _version := -1
+var _train_gate_open := false
 var _armory_pos := Vector2.INF
 var _extent := Vector2.ZERO
 var _radius := 0.0
@@ -44,15 +45,16 @@ func reset() -> void:
 	_version = -1
 	veil.hide()
 
-func update(camera: Camera3D, origin: Vector2, opened: Array, armory_pos: Vector2, vision := Catalog.BASE_VISION, blackout := false) -> void:
+func update(camera: Camera3D, origin: Vector2, opened: Array, armory_pos: Vector2, vision := Catalog.BASE_VISION, blackout := false, train_gate_open := false) -> void:
 	_camera = camera
 	var extent := get_viewport().get_visible_rect().size
 	var radius := WENDIGO_RADIUS if blackout else BASE_RADIUS*vision
-	var geometry_changed := _version != opened.size() or armory_pos != _armory_pos
+	var geometry_changed := _version != opened.size() or armory_pos != _armory_pos or train_gate_open != _train_gate_open
 	if not geometry_changed and origin == eye and extent == _extent and radius == _radius and blackout == _blackout:
 		return
 	if geometry_changed:
-		solids = Arena.obstacles(opened, armory_pos)
+		solids = Arena.obstacles(opened, armory_pos, true, train_gate_open)
+		_train_gate_open = train_gate_open
 		_version = opened.size()
 		_armory_pos = armory_pos
 	eye = origin

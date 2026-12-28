@@ -1,5 +1,6 @@
 extends Node3D
 const Arena = preload("res://game/arena.gd")
+const Economy = preload("res://game/economy.gd")
 const Catalog = preload("res://game/catalog.gd")
 const Hangar = preload("res://art/hangar.gd")
 const Actor = preload("res://art/actor.gd")
@@ -211,7 +212,8 @@ func render(state:Dictionary,local_id:int,dt:float,networked := false):
 		return
 	var armory: Vector2 = state.armory_pos
 	quay.armory.position = Vector3(armory.x,Arena.ground_height(armory),armory.y)
-	quay.set_open(state.opened,dt)
+	var train_gate_open := Economy.train_gate_open(state)
+	quay.set_open(state.opened,dt,train_gate_open)
 	_entities(heroes,state.players,dt,state.time,local_id,networked)
 	_entities(mobs,state.enemies,dt,state.time,-1,networked)
 	var viewer := local_id
@@ -220,14 +222,18 @@ func render(state:Dictionary,local_id:int,dt:float,networked := false):
 			if state.players[id].hp > 0:
 				viewer = id
 				break
+	var escaped: bool = state.get("escaped", false)
 	var eye: Vector2 = heroes[viewer].root_pos
-	_follow(eye)
+	var focus := Arena.TRAIN_HULL.get_center() + Vector2(Economy.train_displacement(state) * .55, 1.05) if escaped else eye
+	_follow(focus)
 	var blackout: bool = state.get("wendigo_active",false)
-	sight.update(camera,eye,state.opened,armory,state.players[viewer].get("vision",Catalog.BASE_VISION),blackout)
+	sight.update(camera,eye,state.opened,armory,state.players[viewer].get("vision",Catalog.BASE_VISION),blackout,train_gate_open)
+	sight.veil.visible = not escaped
+	markers.visible = not escaped
 	for id in heroes:
 		var actor: Actor = heroes[id]
 		var player: Dictionary = state.players[id]
-		actor.visible = player.life != "dead" and (id == viewer or sight.visible_at(actor.root_pos))
+		actor.visible = not escaped and player.life != "dead" and (id == viewer or sight.visible_at(actor.root_pos))
 		actor.pose(player,dt,state.time)
 		_present_player_perks(actor, player, state.time)
 	for id in mobs:

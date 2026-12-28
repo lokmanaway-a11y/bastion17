@@ -5,28 +5,25 @@ const Catalog = preload("res://game/catalog.gd")
 const Loot = preload("res://game/loot.gd")
 
 const MERCHANT_INTERVAL := 5
-const MERCHANT_SITE := Vector2(-13, -43)
+const MERCHANT_SITE := Vector2(-13, -43.4)
 const CHESTS := [
-	{"rarity": "common", "price": 3000, "pos": Vector2(-20, -39)},
-	{"rarity": "epic", "price": 8000, "pos": Vector2(-16, -39)},
-	{"rarity": "legendary", "price": 20000, "pos": Vector2(-12, -39)},
-	{"rarity": "cosmic", "price": 50000, "pos": Vector2(-8, -39)},
+	{"rarity": "common", "price": 3000, "pos": Arena.MARKET_STANDS[0]},
+	{"rarity": "epic", "price": 8000, "pos": Arena.MARKET_STANDS[1]},
+	{"rarity": "legendary", "price": 20000, "pos": Arena.MARKET_STANDS[2]},
+	{"rarity": "cosmic", "price": 50000, "pos": Arena.MARKET_STANDS[3]},
 ]
-const PRESTIGE_SITE := Vector2(-3.7, -41)
+const PRESTIGE_SITE := Arena.PRESTIGE_SITE
 const PRESTIGE_PRICES := [10000, 20000, 40000, 80000, 160000]
-const CASINO_SITE := Vector2(46, -3)
-const CASINO_COST := 5000
-const CASINO_REFUND := 2500
-const CASINO_JACKPOT := 100000
-const CASINO_ODDS := {
-	"empty": 30, "refund": 25, "common": 20, "epic": 15, "legendary": 7, "cosmic": 2, "jackpot": 1,
-}
+const TRAIN_PRICE := 30000
+const TRAIN_COLOR := Color("ffca78")
+const TRAIN_ESCAPE_DURATION := 4.0
+const TRAIN_ZOMBIES := ["zombie", "runner", "big_brother", "draugr"]
 const PROJECTS := {
-	"infirmary": {"name": "Infirmerie", "price": 30000, "pos": Vector2(2, 43), "color": Color("74f5a2"), "effect": "Régénération jusqu’à 75 %"},
-	"factory": {"name": "Usine", "price": 45000, "pos": Vector2(6.5, 43), "color": Color("ffa86d"), "effect": "Une grenade toutes les 3 manches"},
-	"generator": {"name": "Générateur", "price": 60000, "pos": Vector2(11, 43), "color": Color("77d8ff"), "effect": "Électrifie les passages pendant 10 s"},
-	"radar": {"name": "Radar", "price": 80000, "pos": Vector2(15.5, 43), "color": Color("9fe4de"), "effect": "Annonce le prochain boss"},
-	"bunker": {"name": "Bunker", "price": 100000, "pos": Vector2(20, 43), "color": Color("c4f98b"), "effect": "Abri sûr pendant 15 s"},
+	"infirmary": {"name": "Infirmerie", "price": 30000, "pos": Arena.PROJECT_SITES[0], "color": Color("74f5a2"), "effect": "Régénération jusqu’à 75 %"},
+	"factory": {"name": "Usine", "price": 45000, "pos": Arena.PROJECT_SITES[1], "color": Color("ffa86d"), "effect": "Une grenade toutes les 3 manches"},
+	"generator": {"name": "Générateur", "price": 60000, "pos": Arena.PROJECT_SITES[2], "color": Color("77d8ff"), "effect": "Électrifie les passages pendant 10 s"},
+	"radar": {"name": "Radar", "price": 80000, "pos": Arena.PROJECT_SITES[3], "color": Color("9fe4de"), "effect": "Annonce le prochain boss"},
+	"bunker": {"name": "Bunker", "price": 100000, "pos": Arena.PROJECT_SITES[4], "color": Color("c4f98b"), "effect": "Abri sûr pendant 15 s"},
 }
 const BUNKER_SITE := Vector2(27.5, 39.5)
 const CONTRIBUTION := 1000
@@ -35,12 +32,13 @@ const GENERATOR_DURATION := 10.0
 const GENERATOR_DAMAGE := 100
 const INTERACT_RANGE := 2.2
 
-static func start(state: Dictionary) -> void:
+static func start(state: Dictionary, team_size: int) -> void:
 	state.economy = {
 		"merchant_active": false, "projects": {}, "radar_wave": 0, "radar_kind": "",
 		"next_boss_wave": 0, "next_boss_kind": "", "bunker_until": 0.0, "bunker_wave": 0,
 		"generator_until": 0.0, "generator_wave": 0, "generator_pulse": 0.0, "generator_owner": 0,
-		"casino_at": -10.0, "casino_result": "",
+		"train_kills": 0, "train_goal": 50 + 20 * maxi(0, team_size - 1),
+		"train_funded": 0, "train_departure_at": 0.0,
 	}
 
 static func start_player(p: Dictionary) -> void:
@@ -75,12 +73,32 @@ static func is_protected(state: Dictionary, pos: Vector2) -> bool:
 static func damage_multiplier(p: Dictionary) -> float:
 	return 1.0 + 0.05 * p.get("weapon_prestige", 0)
 
-static func casino_result(roll: int) -> String:
-	for result: String in CASINO_ODDS:
-		roll -= CASINO_ODDS[result]
-		if roll <= 0:
-			return result
-	return "empty"
+static func train_charged(state: Dictionary) -> bool:
+	var data: Dictionary = state.get("economy", {})
+	return int(data.get("train_kills", 0)) >= int(data.get("train_goal", 50))
+
+static func train_gate_open(state: Dictionary) -> bool:
+	return int(state.get("economy", {}).get("train_funded", 0)) >= TRAIN_PRICE
+
+static func escape_progress(state: Dictionary) -> float:
+	if not state.get("escaped", false):
+		return 0.0
+	return clampf((state.time - state.economy.train_departure_at) / TRAIN_ESCAPE_DURATION, 0.0, 1.0)
+
+static func train_displacement(state: Dictionary) -> float:
+	return Arena.TRAIN_TRAVEL * pow(escape_progress(state), 1.75)
+
+static func record_train_kill(sim, id: int, enemy: Dictionary) -> void:
+	var state: Dictionary = sim.state
+	if train_charged(state) or not Arena.room_is_open(Arena.BUNKER, state.opened):
+		return
+	if enemy.kind not in TRAIN_ZOMBIES or not Arena.TRAIN_CHAMBER.has_point(enemy.pos):
+		return
+	state.economy.train_kills += 1
+	if train_charged(state):
+		sim.events.append({"type": "train_charged", "pos": Arena.TRAIN_PANEL, "id": id})
+		for teammate: int in state.players:
+			sim._notice(teammate, "Train alimenté · Financez la porte du hangar")
 
 static func step(sim, _dt: float) -> void:
 	var state: Dictionary = sim.state
@@ -110,7 +128,7 @@ static func _can_use(state: Dictionary, p: Dictionary, site: Vector2) -> bool:
 	var delta: Vector2 = site - p.pos
 	if delta.length_squared() > INTERACT_RANGE * INTERACT_RANGE:
 		return false
-	var solids := Arena.obstacles(state.opened, state.armory_pos)
+	var solids := Arena.obstacles(state.opened, state.armory_pos, true, train_gate_open(state))
 	return Arena.cast_obstacles(solids, p.pos, delta, 1.0) >= 1.0
 
 static func _station(state: Dictionary, p: Dictionary) -> Dictionary:
@@ -124,14 +142,16 @@ static func _station(state: Dictionary, p: Dictionary) -> Dictionary:
 					return {"kind": "market", "item": chest}
 			if _can_use(state, p, PRESTIGE_SITE):
 				return {"kind": "prestige"}
-		Arena.CASINO:
-			if _can_use(state, p, CASINO_SITE):
-				return {"kind": "casino"}
 		Arena.WORKSHOP:
 			for id: String in PROJECTS:
 				if _can_use(state, p, PROJECTS[id].pos):
 					return {"kind": "project", "project": id}
+		Arena.TRAIN_HANGAR:
+			if _can_use(state, p, Arena.TRAIN_BOARD):
+				return {"kind": "train_board"}
 		Arena.BUNKER:
+			if _can_use(state, p, Arena.TRAIN_PANEL):
+				return {"kind": "train_gate"}
 			if _can_use(state, p, BUNKER_SITE):
 				return {"kind": "bunker"}
 	return {}
@@ -166,9 +186,8 @@ static func prompt_details(state: Dictionary, p: Dictionary) -> Dictionary:
 			var available := level < PRESTIGE_PRICES.size() and _prestige_available(state,p)
 			return {"text": _prestige_prompt(state,p), "action": available,
 				"price": PRESTIGE_PRICES[level] if available else 0, "color": Loot.CHEST_COLOR}
-		"casino":
-			return {"text": "Roulette · Miser %d crédits" % CASINO_COST,
-				"action": true, "price": CASINO_COST, "color": Arena.ROOMS[Arena.CASINO].tint}
+		"train_gate", "train_board":
+			return _train_prompt(state, station.kind == "train_board")
 		"project":
 			var id: String = station.project
 			var project: Dictionary = PROJECTS[id]
@@ -186,6 +205,20 @@ static func prompt_details(state: Dictionary, p: Dictionary) -> Dictionary:
 				return _activation_details(state,"bunker","Activer la protection du bunker")
 			return {"text": "Bunker · À financer aux ateliers", "color": PROJECTS.bunker.color}
 	return {}
+
+static func _train_prompt(state: Dictionary, boarding: bool) -> Dictionary:
+	var data: Dictionary = state.economy
+	if not train_charged(state):
+		return {"text": "Alimenter le train · %d / %d zombies" % [data.train_kills, data.train_goal],
+			"detail": "Éliminez des zombies dans le bunker", "color": TRAIN_COLOR}
+	if not train_gate_open(state):
+		var payment := mini(CONTRIBUTION, TRAIN_PRICE - int(data.train_funded))
+		return {"text": "Porte du hangar · %d / %d crédits" % [data.train_funded, TRAIN_PRICE],
+			"detail": "Donner %d crédits" % payment, "action": not boarding, "price": payment,
+			"color": TRAIN_COLOR, "funded": data.train_funded, "goal": TRAIN_PRICE}
+	if boarding:
+		return {"text": "Embarquer et évacuer l’escouade", "action": true, "color": TRAIN_COLOR}
+	return {"text": "Porte ouverte · Embarquez à bord du train", "color": TRAIN_COLOR}
 
 static func _activation_details(state: Dictionary, key: String, action: String) -> Dictionary:
 	return {
@@ -244,9 +277,10 @@ static func interact(sim, id: int) -> bool:
 			elif _pay(sim, id, PRESTIGE_PRICES[level]):
 				p.weapon_prestige += 1
 				sim._notice(id, "Prestige %d · +%d %% dégâts" % [p.weapon_prestige, 5 * p.weapon_prestige])
-		"casino":
-			if _pay(sim, id, CASINO_COST):
-				_play_casino(sim, id)
+		"train_gate":
+			_fund_train_gate(sim, id)
+		"train_board":
+			_board_train(sim, id)
 		"project":
 			_contribute(sim, id, station.project)
 		"bunker":
@@ -266,20 +300,33 @@ static func _buy_reward(sim, id: int, rarity: String, pos: Vector2) -> void:
 	var drop: int = sim._drop_chest(pos, false, "personal", rarity)
 	sim._open_chest(id, drop, sim.state.drops[drop])
 
-static func _play_casino(sim, id: int) -> void:
+static func _fund_train_gate(sim, id: int) -> void:
 	var state: Dictionary = sim.state
-	var result := casino_result(sim._rng.randi_range(1, 100))
-	state.economy.casino_at = state.time
-	state.economy.casino_result = result
-	match result:
-		"empty":
-			sim._notice(id, "Roulette · Aucun gain")
-		"refund", "jackpot":
-			var gain := CASINO_REFUND if result == "refund" else CASINO_JACKPOT
-			state.players[id].cash += gain
-			sim._notice(id, "Roulette · %s+%d crédits" % ["Jackpot ! " if result == "jackpot" else "", gain])
-		_:
-			_buy_reward(sim, id, result, CASINO_SITE)
+	if not train_charged(state) or train_gate_open(state):
+		sim._notice(id, _train_prompt(state, false).text)
+		return
+	var payment := mini(CONTRIBUTION, TRAIN_PRICE - int(state.economy.train_funded))
+	if not _pay(sim, id, payment):
+		return
+	state.economy.train_funded += payment
+	if train_gate_open(state):
+		sim._rebuild_geometry()
+		sim.events.append({"type": "train_gate_open", "id": id, "pos": Arena.TRAIN_GATE.get_center()})
+		for teammate: int in state.players:
+			sim._notice(teammate, "Porte du hangar ouverte · Embarquez à bord du train")
+
+static func _board_train(sim, id: int) -> void:
+	var state: Dictionary = sim.state
+	if not train_charged(state) or not train_gate_open(state):
+		sim._notice(id, _train_prompt(state, true).text)
+		return
+	if state.escaped or state.phase == "over":
+		return
+	state.escaped = true
+	state.phase = "escaping"
+	state.economy.train_departure_at = state.time
+	state.wendigo_active = false
+	sim.events.append({"type": "train_departure", "id": id, "pos": Arena.TRAIN_BOARD})
 
 static func _contribute(sim, id: int, key: String) -> void:
 	var state: Dictionary = sim.state

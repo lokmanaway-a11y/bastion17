@@ -4,6 +4,7 @@ const Sight = preload("res://art/sight.gd")
 const Catalog = preload("res://game/catalog.gd")
 const Arena = preload("res://game/arena.gd")
 const Loot = preload("res://game/loot.gd")
+const CombatFx = preload("res://art/combat_fx.gd")
 var sight
 var camera:Camera3D
 var heroes:Dictionary
@@ -11,8 +12,7 @@ var mobs:Dictionary
 var state := {}
 var owner_id := 0
 var sparks := []
-var shots := []
-var labels := []
+var combat := CombatFx.new()
 var shock := []
 var smoke := []
 var tendrils := []
@@ -26,8 +26,7 @@ func _ready():
 func clear_all():
 	state = {}
 	sparks.clear()
-	shots.clear()
-	labels.clear()
+	combat.clear()
 	shock.clear()
 	smoke.clear()
 	tendrils.clear()
@@ -39,7 +38,8 @@ func _at(p:Vector2,h:float) -> Vector2:
 func update_markers(snapshot:Dictionary,id:int,dt:float):
 	state = snapshot
 	owner_id = id
-	for collection in [shots,sparks,labels,shock,smoke,tendrils,swipes]:
+	combat.advance(dt)
+	for collection in [sparks,shock,smoke,tendrils,swipes]:
 		for j in range(collection.size()-1,-1,-1):
 			var item:Dictionary = collection[j]
 			item.age += dt
@@ -56,6 +56,7 @@ func _burst(p:Vector2,amount:int,col:Color,force:float,blood := false):
 			"z":randf_range(-.34,2.88),"color":col,"size":randf_range(1.45,3.54),"blood":blood})
 
 func fx(events:Array):
+	combat.collect(events, sight, owner_id, heroes, mobs)
 	for e in events:
 		if e.has("pos") and not sight.visible_at(e.pos, Sight.WENDIGO_VISIBLE_RANGE if e.type == "wendigo_dash" else 0.0):
 			continue
@@ -64,45 +65,17 @@ func fx(events:Array):
 				var light: Color = Loot.RARITIES[e.rarity].color
 				_burst(e.pos,28,light,4.0)
 				shock.append({"pos":e.pos,"age":0.0,"life":.55,"color":light,"radius":2.25})
-			"elite_shot":
-				if mobs.has(e.id):
-					mobs[e.id].kick = 1.0
-				if not e.ends.is_empty():
-					shots.append({"pos":e.pos,"ends":e.ends,"age":0.0,"life":.17,"dir":e.pos.direction_to(e.ends[0]),"color":RED})
-			"shot":
-				if not heroes.has(e.id):
-					continue
-				var actor = heroes[e.id]
-				var forward := Vector2(sin(actor.rotation.y),cos(actor.rotation.y))
-				var start:Vector2 = actor.muzzle_position()
-				actor.kick = 1.0
-				var hue := Color("ff6747") if e.get("cosmic",false) else Color("ffc44c")
-				var front := []
-				var rear := []
-				for point in e.ends:
-					if (point-e.pos).dot(forward) >= 0:
-						front.append(point)
-					else:
-						rear.append(point)
-				shots.append({"pos":start,"ends":front,"age":0.0,"life":.092,"dir":forward,"color":hue})
-				if not rear.is_empty():
-					shots.append({"pos":e.pos-forward*.45,"ends":rear,"age":0.0,"life":.092,"dir":-forward,"color":hue})
-				if e.get("fury",false):
-					shots.append({"pos":e.pos,"ends":e.get("radial_ends",[]),"age":0.0,"life":.13,
-						"dir":Vector2.ZERO,"color":Color("e9a1f2"),"radial":true})
 			"hit":
-				var bleeding: bool = e.get("bleeding",false)
-				_burst(e.pos,5 if bleeding else 9,Color("ba2854") if bleeding else Color("ed4e54"),3.65,true)
-				if not bleeding:
-					_burst(e.pos,3,Color("ffc08b"),2.6)
-				labels.append({"pos":e.pos,"age":0.0,"life":.49 if bleeding else .57,"value":str(e.damage),
-					"color":Color("fb7390") if bleeding else (WHITE if e.damage<98 else AMBER),"drift":randf_range(-17,17)})
+				if e.get("bleeding",false):
+					_burst(e.pos,2,Color("ba2854"),1.75,true)
+				elif e.get("id", 0) == owner_id:
+					_burst(e.pos,5,Color("d75065"),3.7,true)
+				else:
+					_burst(e.pos,3,Color("ba3550"),2.65,true)
 			"knife":
 				swipes.append({"pos":e.pos,"direction":e.direction,"age":0.0,"life":.23,"bowie":e.bowie})
 			"kill":
 				_burst(e.pos,26 if e.kind in HEAVIES else 13,Color("ba3550"),5.85,true)
-			"raclure_grab":
-				shock.append({"pos":e.pos,"age":0.0,"life":.64,"color":Color("f56665"),"radius":4.6})
 			"raclure_arm_break":
 				_burst(e.pos, 22, Color("ba3550"), 4.8, true)
 				_burst(e.pos, 9, Color("ae6b63"), 3.7)
@@ -130,12 +103,6 @@ func fx(events:Array):
 				_burst(e.pos,21,Color("ea5977"),4.3,true)
 				if mobs.has(e.id):
 					tendrils.append({"pos":e.pos,"id":e.id,"age":0.0,"life":.42})
-			"pickup","revive","upgrade":
-				if heroes.has(e.id):
-					var c:Color = Catalog.BONUSES[e.kind].color if e.type=="pickup" else MINT
-					var p:Vector2 = heroes[e.id].root_pos
-					_burst(p,9,c,2.19)
-					shock.append({"pos":p,"age":0.0,"life":.359,"color":c,"radius":1.92})
 
 func _draw():
 	if state.is_empty():
@@ -357,33 +324,6 @@ func _infestation(data: Dictionary):
 
 func _draw_fx(ppm:float):
 	_knife_swipes()
-	for s in shots:
-		if not sight.visible_at(s.pos): continue
-		var ratio:float = s.age/s.life
-		var start := _at(s.pos,1.35)
-		var warm: Color = s.color
-		var axis := Vector2(s.dir.x,s.dir.y*.836).normalized()
-		var normal := axis.orthogonal()
-		for end in s.ends:
-			var target := _at(end,1.35)
-			var head := start.lerp(target,.57+.43*minf(1,ratio*3.0))
-			var tail := start.lerp(target,maxf(0,ratio*1.14-.21))
-			if head.distance_squared_to(tail) < .01:
-				continue
-			draw_line(tail,head,Color(warm,.63*(1-ratio)),1.28,true)
-			var tip := Color("fbd6ff") if s.get("radial",false) else Color("ffebac")
-			draw_line(tail.lerp(head,.66),head,Color(tip,1-ratio),2.02,true)
-		var flash := pow(1-ratio,2)*ppm*.488
-		# Subpixel diamonds can collapse into a line during triangulation.
-		if flash < .6 or axis.is_zero_approx():
-			continue
-		# Triangulate in local coordinates to keep precision even off-screen.
-		draw_set_transform(start)
-		draw_circle(Vector2.ZERO,flash*.65,Color("ffb43344"))
-		draw_colored_polygon(PackedVector2Array([-axis*flash*.16,normal*flash*.37,
-			axis*flash*1.45,-normal*flash*.39]),warm)
-		draw_circle(Vector2.ZERO,flash*.265,Color("ffffdf"))
-		draw_set_transform(Vector2.ZERO)
 	for s in sparks:
 		var p := _at(s.pos+s.vel*s.age,maxf(.065,1.13+s.z*s.age-10.0*s.age*s.age))
 		var a:float = 1-s.age/s.life
@@ -407,11 +347,7 @@ func _draw_fx(ppm:float):
 			var a := lerpf(ratio,1.0,j/9.0)
 			points.append(from.lerp(to,a)+Vector2.UP*sin(a*PI)*sin(a*14.0+state.time*20.0)*18.0)
 		draw_polyline(points,Color("ea538d",1.0-ratio),maxf(1.0,7.0*(1.0-ratio)),true)
-	for s in labels:
-		if not sight.visible_at(s.pos): continue
-		var a:float = s.age/s.life
-		var p := _at(s.pos,2.635+a*1.088)
-		txt(p.x+a*s.drift,p.y-2.0,s.value,mono,15,Color(s.color,1-a*a),.5,85,true)
 	for s in shock:
 		var a:float = s.age/s.life
 		_ring(s.pos,s.radius*(1-(1-a)*(1-a)),Color(s.color,1-a),4.0)
+	combat.draw(self, camera, sight)

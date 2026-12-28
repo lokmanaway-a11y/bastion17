@@ -49,8 +49,8 @@ static func loft(m: Shapes, levels: Array, colors: Array, sides := 12):
 		last = row
 	m._face(last,colors.back(),true)
 
-static func draw(m: Shapes, part: String, cls: int, accent: Color, elite := false):
-	var armor := Color("555965") if elite else PAINT
+static func draw(m: Shapes, part: String, cls: int, accent: Color, elite := false, shell := PAINT):
+	var armor := Color("555965") if elite else shell
 	var stripe := Color("bd3d39") if elite else accent
 	var light := Color("ff423800") if elite else Color(accent.lerp(Color("bdfff7"),.3),0)
 	match part:
@@ -129,11 +129,13 @@ static func _class_module(m: Shapes, cls: int, stripe: Color, armor: Color, ligh
 	match cls:
 		0: # Paired runners on an assault helmet.
 			for s in [-1,1]:
-				m.box(Vector3(.07*s,.586,-.056),Vector3(.042,.065,.365),GRAPHITE,.012,Basis(X,-.055),.016)
+				m.box(Vector3(.107*s,.586,-.036),Vector3(.104,.086,.402),GRAPHITE,.022,Basis(X,-.055),.022)
+				m.box(Vector3(.107*s,.629,.028),Vector3(.071,.018,.231),stripe,.006)
 		1: # Asymmetric communications mast and forward brow.
-			m.beam(Vector3(-.263,.442,-.111),Vector3(-.321,.77,-.17),.027,.026,GRAPHITE)
-			m.box(Vector3(-.312,.724,-.164),Vector3(.031,.03,.029),stripe)
-			m.box(Vector3(0,.438,.25),Vector3(.49,.06,.133),armor,.046,Basis(X,-.13),.017)
+			m.box(Vector3(-.255,.493,-.095),Vector3(.19,.178,.211),GRAPHITE,.042)
+			m.beam(Vector3(-.28,.513,-.11),Vector3(-.35,.819,-.187),.061,.057,GRAPHITE,.012)
+			m.box(Vector3(-.344,.782,-.178),Vector3(.061,.053,.054),stripe,.008)
+			m.box(Vector3(0,.426,.276),Vector3(.531,.085,.202),armor,.049,Basis(X,-.13),.024)
 		2: # Breacher with heavy twin cheek shields and a squared ridge.
 			for s in [-1,1]:
 				m.box(Vector3(.281*s,.32,.022),Vector3(.117,.30,.335),armor,.049,Basis(Z,s*.095),.032)
@@ -141,16 +143,22 @@ static func _class_module(m: Shapes, cls: int, stripe: Color, armor: Color, ligh
 			m.box(Vector3(0,.563,-.019),Vector3(.171,.119,.46),GRAPHITE,.044,Basis.IDENTITY,.034)
 		3: # Rear-swept sensor fins.
 			for s in [-1,1]:
-				m.beam(Vector3(.237*s,.42,-.104),Vector3(.285*s,.611,-.36),.065,.077,armor,.016)
-				m.beam(Vector3(.242*s,.438,-.128),Vector3(.268*s,.54,-.27),.069,.024,stripe)
+				m.beam(Vector3(.236*s,.43,-.026),Vector3(.38*s,.644,-.325),.106,.102,armor,.026)
+				m.beam(Vector3(.274*s,.475,-.084),Vector3(.39*s,.661,-.322),.097,.03,stripe)
+			m.box(Vector3(0,.478,.303),Vector3(.179,.074,.081),GRAPHITE,.023)
+			m.box(Vector3(0,.479,.347),Vector3(.125,.023,.014),light,.007)
 		4: # Range-finding optics sit to one side of the crown.
 			m.box(Vector3(-.208,.44,.175),Vector3(.19,.132,.179),GRAPHITE,.032)
 			m.tube(Vector3(-.21,.434,.213),Vector3(-.21,.434,.316),.074,STEEL,12)
 			m.tube(Vector3(-.21,.434,.314),Vector3(-.21,.434,.321),.048,light,12)
 		5: # Broad slab crown with three armoured ribs.
+			m.box(Vector3(0,.431,.11),Vector3(.694,.159,.467),GRAPHITE,.05,Basis.IDENTITY,.058)
+			for s in [-1,1]:
+				m.box(Vector3(.305*s,.286,.042),Vector3(.177,.273,.352),armor,.046,Basis(Z,s*.072),.031)
+				m.box(Vector3(.309*s,.282,.223),Vector3(.087,.043,.027),stripe,.009)
 			for j in range(-1,2):
-				m.box(Vector3(j*.125,.54-abs(j)*.032,-.023),Vector3(.109,.145,.466),armor,.033,Basis.IDENTITY,.037)
-				m.box(Vector3(j*.125,.615-abs(j)*.032,-.041),Vector3(.047,.014,.302),stripe,.007)
+				m.box(Vector3(j*.192,.549-abs(j)*.032,-.007),Vector3(.171,.15,.481),armor,.037,Basis.IDENTITY,.037)
+				m.box(Vector3(j*.192,.628-abs(j)*.032,-.041),Vector3(.094,.014,.302),stripe,.007)
 
 static func finish(m: Shapes) -> ArrayMesh:
 	if alloy == null:
@@ -161,8 +169,8 @@ static func finish(m: Shapes) -> ArrayMesh:
 	return mesh
 
 const PARTS = ["frame","crown","jaw","left","right","optics"]
-static func closed(cls: int, accent: Color, elite := false) -> ArrayMesh:
+static func closed(cls: int, accent: Color, elite := false, shell := PAINT) -> ArrayMesh:
 	var m := Shapes.new()
 	for part in PARTS:
-		draw(m,part,cls,accent,elite)
+		draw(m,part,cls,accent,elite,shell)
 	return finish(m)

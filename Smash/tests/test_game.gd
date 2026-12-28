@@ -39,7 +39,7 @@ func step(n := 1):
 func _check_squad_hangar() -> void:
 	game.net.solo("Recrue",0)
 	for id in range(2,5):
-		game.net.roster[id] = {"name":"Allié %d" % id,"cls":id-1}
+		game.net.roster[id] = {"name":"Allié %d" % id,"cls":Catalog.SELECTABLE_CLASSES[id-1],"skin":id%4}
 	game._lobby()
 	var hangar = game.world.hangar
 	var camera: Camera3D = game.world.camera
@@ -47,7 +47,12 @@ func _check_squad_hangar() -> void:
 	var width := root.get_visible_rect().size.x
 	var panel_edge := 496.0 + (width-1280.0)*.10
 	var projected: Array[Vector2] = []
-	for model: Node3D in hangar.squad_models:
+	for i in hangar.squad_models.size():
+		var model: Node3D = hangar.squad_models[i]
+		var peer: Dictionary = game.net.roster[i+2]
+		expect(model.get_child(3).mesh == hangar._meshes(peer.cls,peer.skin)[3]
+			and model.get_child(3).mesh != hangar._meshes(peer.cls,(peer.skin+1)%4)[3],
+			"Le hangar applique le coloris de chaque coéquipier")
 		var point := camera.unproject_position(model.global_position)
 		expect(model.visible and model.position.z < hangar.body.position.z and point.x > panel_edge and point.x < width,
 			"Chaque coéquipier est derrière le soldat local et dans la zone visible du hangar")
@@ -58,6 +63,19 @@ func _check_squad_hangar() -> void:
 	game._lobby()
 	expect(not hangar.squad_models[2].visible,"La place d’un coéquipier sortant s’efface du hangar")
 	game._menu()
+
+func _check_skin_picker() -> void:
+	var menu = game.ui.menu
+	menu._act("pick1")
+	menu._act("skin2")
+	var mint_helmet: Mesh = game.world.hangar.hat.mesh
+	menu._act("skin3")
+	expect(menu.selected == 1 and menu.skin == 3 and mint_helmet != game.world.hangar.hat.mesh,
+		"Changer le coloris actualise l’aperçu du soldat")
+	menu._act("next")
+	expect(menu.selected == 3,"Le sélecteur ignore la classe retirée")
+	menu._act("prev")
+	expect(menu.selected == 1 and menu.skin == 3,"Le menu retient le coloris de chaque classe")
 
 func _check_armory_site(s: Dictionary, p: Dictionary, site: Vector2) -> void:
 	s.armory_pos = site
@@ -219,11 +237,14 @@ func run():
 	game._intro.skip()
 	expect(game.ui.menu.visible,"Menu après intro")
 	_check_squad_hangar()
-	for cls in 6:
-		game._command("select",{"cls":cls})
-		game._command("solo",{"name":"Recrue","cls":cls})
+	_check_skin_picker()
+	for cls in Catalog.SELECTABLE_CLASSES:
+		game._command("select",{"cls":cls,"skin":2})
+		game._command("solo",{"name":"Recrue","cls":cls,"skin":2})
 		var s: Dictionary = game.state
 		var p: Dictionary = s.players[1]
+		expect(p.cls == cls and p.skin == 2 and game.world.heroes[1].skin == 2,
+			"Le soldat en jeu conserve le coloris choisi")
 		expect(is_equal_approx(game.world.sight._radius,game.world.sight.BASE_RADIUS*.8),"Rayon initial réduit de 20 %")
 		expect(s.armory_pos in Arena.ARMORY_SITES,"L’hôte choisit un emplacement prévu")
 		if cls < Arena.ARMORY_SITES.size():

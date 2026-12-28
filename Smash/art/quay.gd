@@ -24,10 +24,12 @@ const YELLOW := Color("b18b52")
 const GREEN := Color("518070")
 const HULL := Color("934a37")
 const WALL_BASES := [Color("353f49"), Color("314544"), Color("556c7d"), Color("534941"), Color("493c37"),
-	Color("503b2c"), Color("48344e"), Color("25464a"), Color("384739")]
+	Color("503b2c"), Color("514438"), Color("25464a"), Color("384739")]
 const WALL_CAPS := [Color("536773"), Color("456359"), Color("738c9e"), Color("766456"), Color("6b5550"),
-	Color("9c7450"), Color("9d5890"), Color("5e9694"), Color("627a55")]
+	Color("9c7450"), Color("8b7154"), Color("5e9694"), Color("627a55")]
 const WALL_HEIGHTS := [1.32, 1.49, 1.39, 1.88, 1.41, 1.6, 1.82, 1.62, 1.95]
+
+const TRAIN_ASSEMBLY := -1
 
 var doors := {}
 var armory: Node3D
@@ -62,6 +64,7 @@ func _ready() -> void:
 		_door(door)
 	for index in Arena.LINKS.size():
 		_link(Arena.LINKS[index],Arena.DOORS.size()+index+1)
+	_link({"rect": Arena.TRAIN_GATE, "rooms": [Arena.BUNKER, Arena.TRAIN_HANGAR]}, TRAIN_ASSEMBLY)
 	for spawn in Arena.SPAWNS:
 		_drain(spawn.pos, spawn.room)
 	Blizzard.build(self, Arena.ROOMS[2].cells)
@@ -354,11 +357,13 @@ func _link(link: Dictionary, id: int) -> void:
 	panel.position = at
 	doors[id] = {"panel": panel, "closed": closed.place(self,false), "open": opened.place(self,false), "rooms": link.rooms}
 
-func set_open(opened: Array, dt: float) -> void:
+func set_open(opened: Array, dt: float, train_gate_open := false) -> void:
 	for id in doors:
 		var assembly: Dictionary = doors[id]
 		var panel: Node3D = assembly.panel
-		var active: bool = id in opened if id <= Arena.DOORS.size() else Arena.link_is_open(assembly,opened)
+		var active := train_gate_open
+		if id != TRAIN_ASSEMBLY:
+			active = id in opened if id <= Arena.DOORS.size() else Arena.link_is_open(assembly,opened)
 		panel.position.y = move_toward(panel.position.y, -2.14, dt * 5.5) if active else 0.0
 		panel.visible = panel.position.y > -2.0
 		assembly.closed.visible = not active

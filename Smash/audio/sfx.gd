@@ -8,7 +8,7 @@ const CHAIN_SECONDS := 1.15
 const MUSIC_DB := -13.5
 const MENU_MUSIC_DB := -12.0
 const DECOY_CRY = preload("res://audio/gros-bebe.wav")
-const BOSS_PITCH := {"boss": 0.67, "wendigo": 0.82, "symbiote": 0.55, "elite": 1.15}
+const BOSS_PITCH := {"boss": 0.67, "raclure": 0.71, "wendigo": 0.82, "symbiote": 0.55, "elite": 1.15}
 const SHOTS := [
 	# Duration, body frequency, muzzle brightness, action delay.
 	[0.31, 110.0, 7150.0, 0.045], # M4A1
@@ -356,7 +356,7 @@ func _confirm_kills(count: int) -> void:
 	_kill.volume_db = -18.0 + minf(8.0, (_streak - 1) * 1.15)
 	_kill.pitch_scale = 1.0 + minf(0.43, (_streak - 1) * 0.054)
 	_kill.play()
-	if _streak < 3 or (_accent_left > 0.0 and previous >= 3):
+	if _streak < 3 or (_accent_left > 0.0 and (previous >= 6 or (_streak < 6 and previous >= 3))):
 		return
 	var surge := _streak >= 6
 	_chain.stream = _sounds.surge if surge else _sounds.chain
@@ -392,6 +392,8 @@ func fx(events: Array) -> void:
 	if _paused or AudioServer.is_bus_mute(0):
 		return
 	var kills := 0
+	var impact := {}
+	var impact_score := -INF
 	for event: Dictionary in events:
 		var own: bool = event.get("id", 0) == _me
 		match event.type:
@@ -411,9 +413,16 @@ func fx(events: Array) -> void:
 				if own:
 					kills += 1
 			"hit":
-				if _impact <= 0.0:
-					_play("hit", -23.0, event.pos - _here)
-					_impact = 0.075
+				if _impact <= 0.0 and not event.get("bleeding", false) and event.damage > 0:
+					var score := (28.0 if own else 0.0) + minf(event.damage, 150.0) * .10 - _here.distance_to(event.pos)
+					if score > impact_score:
+						impact = event
+						impact_score = score
+			"raclure_grab":
+				var grabbed: bool = event.target == _me
+				_play("grab", -13.0 if grabbed else -20.0, Vector2.ZERO if grabbed else event.pos - _here)
+			"raclure_arm_break":
+				_play("arm_break", -12.0, event.pos - _here, 1.0, 27.0)
 			"throw":
 				_play("throw", -14.0 if own else -21.0, event.pos - _here, 1.12 if event.kind == "decoy" else 0.95)
 			"decoy_start":
@@ -444,7 +453,18 @@ func fx(events: Array) -> void:
 			"economy_activate":
 				_play("pickup", -17.0, Vector2.ZERO, 0.72)
 			"down":
-				_play("alert", -14.0 if own else -19.0, event.pos - _here, 0.55)
+				_play("alert", -14.0 if own else -19.0, Vector2.ZERO if own else event.pos - _here, 0.55)
+			"train_charged":
+				_play("latch", -13.0, Vector2.ZERO, 1.08)
+			"train_gate_open":
+				_play("gate", -13.0, Vector2.ZERO, .93)
+			"train_departure":
+				_play("departure", -12.0)
+	if not impact.is_empty():
+		var direct: bool = impact.id == _me
+		var weight := minf(1.0, float(impact.damage) / 140.0)
+		_play("hit", (-20.0 if direct else -25.0) + 2.0 * weight, impact.pos - _here, 1.08 - .24 * weight, 30.0)
+		_impact = .075
 	if kills > 0:
 		_confirm_kills(kills)
 
@@ -553,6 +573,23 @@ func _build_sounds() -> void:
 	_noise(0, 0.11, 1.5, 110, 6300)
 	_sweep(0, 0.135, 0.65, 160, 240, 4, 0.12)
 	_store("hit")
+	_begin(.42)
+	_noise(0, .23, 1.51, 65, 1100, 3.8, .009)
+	_sweep(.015, .35, 1.13, 118, -64, 3.2, .08, .021)
+	_store("grab")
+	_begin(.42)
+	_noise(0, .09, 2.15, 350, 6900, 5.2, .001)
+	_noise(.08, .13, 1.27, 540, 5200, 4.1, .007)
+	_sweep(0, .32, .91, 87, -32, 4.1, .041, .005)
+	_store("arm_break")
+	_begin(1.54)
+	_noise(0, 1.50, 1.13, 70, 680, 1.1, .16)
+	_sweep(.06, 1.38, .68, 61, 58, 1.4, .027, .18)
+	_sweep(.25, .48, .54, 271, -26, 1.7, .016, .05)
+	_sweep(.25, .43, .30, 388, -35, 1.65, .025, .04)
+	_metal(.02, .75)
+	_metal(.21, .29)
+	_store("departure", true)
 	_begin(0.14)
 	_noise(0, 0.045, 1.54, 260, 4150, 4.4, 0.0007)
 	_noise(0.011, 0.068, 0.63, 850, 3600, 3.8, 0.004)

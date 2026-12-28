@@ -27,13 +27,11 @@ const DRESSING = [
 	[ROAD_CRACKED, Vector2(12.05, 19.89), PI*.5, .61],
 	[ROAD_CRACKED, Vector2(-29.35, -3.25), 0.0, .62],
 	[LAMPS, Vector2(11.9, 7.61), -PI*.5, .43], [LAMPS, Vector2(-10.23, -10.55), PI*.5, .43],
-	[LAMPS, Vector2(25.33, 6.56), PI, .37], [TRAFFIC_LIGHT, Vector2(-3.73, 15.18), 0.0, .56],
-	[PICKUP, Vector2(13.7, -11.1), .16, .8], [PICKUP_ARMORED, Vector2(34.85, -18.3), -.21, .71],
-	[SPORTS_CAR, Vector2(24.6, 20.25), 1.15, .66],
-	[PALLET, Vector2(-7.3, -9.52), .13, .52], [PIPES, Vector2(-25.5, -12.1), -.3, .64],
+	[LAMPS, Vector2(25.33, 6.56), PI, .37],
+	[PALLET, Vector2(-7.3, -9.52), .13, .52],
 	[CONE, Vector2(10.03, -6.74), .21, .56], [CONE, Vector2(4.09, -6.75), -.3, .49],
 	[TRASH, Vector2(20.37, 6.14), .6, .50], [TRASH, Vector2(-32.8, 8.6), -.3, .56],
-	[TIRES, Vector2(30.87, -7.31), .6, .60], [PALLET, Vector2(5.1, 23.88), -.89, .54],
+	[PALLET, Vector2(5.1, 23.88), -.89, .54],
 	[BLOOD, Vector2(2.42, 3.16), -1.3, .71], [BLOOD, Vector2(22.7, -.85), .38, .81],
 ]
 static var bounds := {}
@@ -47,6 +45,11 @@ static func build(parent: Node3D) -> void:
 		item.rotation.y = layout[2]
 		item.position = Vector3(point.x, Arena.ground_height(point) + .008, point.y)
 		parent.add_child(item)
+	for prop: Dictionary in Arena.EXTERIOR_PROPS:
+		var footprint: Rect2 = prop.rect
+		var turn := prop.kind == "pickup" or prop.kind == "armored_pickup"
+		var dimensions := Vector2(footprint.size.y, footprint.size.x) if turn else footprint.size
+		obstacle(parent, prop.kind, footprint, PI * .5 if turn else 0.0, dimensions)
 
 static func obstacle(parent: Node3D, kind: String, footprint: Rect2, yaw: float, dimensions: Vector2) -> bool:
 	var center := footprint.get_center()
@@ -58,6 +61,12 @@ static func obstacle(parent: Node3D, kind: String, footprint: Rect2, yaw: float,
 		"snowcat": scene = TRUCK_ARMORED
 		"barrel": scene = BARREL
 		"barrier": scene = BARRIER
+		"pickup": scene = PICKUP
+		"armored_pickup": scene = PICKUP_ARMORED
+		"sports_car": scene = SPORTS_CAR
+		"signal": scene = TRAFFIC_LIGHT
+		"tires": scene = TIRES
+		"pipes": scene = PIPES
 		_: return false
 	var pivot := Node3D.new()
 	parent.add_child(pivot)

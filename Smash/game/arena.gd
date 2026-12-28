@@ -17,7 +17,7 @@ const MARKET_STALL := Rect2(-15.45, -44.25, 4.9, 1.65)
 const MARKET_STANDS := [Vector2(-20, -38), Vector2(-16, -38), Vector2(-12, -38), Vector2(-8, -38)]
 const PRESTIGE_SITE := Vector2(-3.7, -41)
 const PROJECT_SITES := [Vector2(2, 43), Vector2(6.5, 43), Vector2(11, 43), Vector2(15.5, 43), Vector2(20, 43)]
-const BUNKER_CONSOLE := Vector2(26.75, 39.5)
+const BUNKER_CONSOLE := Vector2(27.5, 38.2)
 const CONSOLE_FOOTPRINT := Rect2(-.765, -.515, 1.53, 1.03)
 const ROOMS := [
 	{"name": "Quai 17", "short": "QUAI 17", "rect": Rect2(-16, -13, 32, 26),
@@ -178,11 +178,11 @@ const EXTERIOR_PROPS := [
 	{"kind": "pipes", "rect": Rect2(-27.9, -15.6, 2.25, 1.15)}
 ]
 const DETAIL_POSTS := [
-	Rect2(-8.57, -21.01, .34, .36), Rect2(8.13, -17.54, .34, .36),
-	Rect2(25.92, -11.105, .46, .51), Rect2(26.99, -11.105, .46, .51),
-	Rect2(28.06, -11.105, .46, .51), Rect2(29.13, -11.105, .46, .51),
-	Rect2(16.48, 17.76, .42, .44), Rect2(20.35, 17.76, .42, .44),
-	Rect2(-32.87, -10.38, 2.78, .45)
+	Rect2(-19.62, -29.92, .34, .36),
+	Rect2(24.77, -11.105, .46, .51), Rect2(35.77, -11.105, .46, .51),
+	Rect2(7.39, 17.51, .42, .44), Rect2(12.44, 17.51, .42, .44),
+	Rect2(16.59, 17.51, .42, .44), Rect2(20.24, 21.08, .42, .44),
+	Rect2(-32.96, 11.115, 2.78, .45)
 ]
 const SPAWNS := [
 	{"room": 0, "pos": Vector2(-13.6, -10.6)}, {"room": 0, "pos": Vector2(8.15, -10.55)},

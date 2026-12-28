@@ -61,22 +61,27 @@ func _initialize():
 func _connect_room():
 	if server:
 		if use_ws:
-			net.tunnel("P1",0,"abcd123456")
+			net.tunnel("P1",0,"abcd123456",1)
 		else:
-			net.create("P1", 0)
+			net.create("P1",0,1)
 	else:
 		var code := "ffffffffff" if reject else "abcd123456"
-		net.join("P%s"%slot,0,"ws://127.0.0.1:27118#"+code if use_ws else "127.0.0.1")
+		net.join("P%s"%slot,4,"ws://127.0.0.1:27118#"+code if use_ws else "127.0.0.1",3)
 
 func _room():
 	if reject:
 		_fail("Wrong code admitted")
 		return
 	if server:
+		for entry in net.roster.values():
+			if entry.cls not in Catalog.SELECTABLE_CLASSES:
+				_fail("Unavailable class admitted")
+				return
 		if net.roster.size() != count:
 			return
 		for entry in net.roster.values():
-			if entry.cls != entry.name.trim_prefix("P").to_int()-1:
+			var player_slot: int = entry.name.trim_prefix("P").to_int()
+			if entry.cls != Catalog.SELECTABLE_CLASSES[player_slot-1] or entry.skin != player_slot%4:
 				return
 		sim.start(net.roster)
 		sim.state.armory_pos = Arena.ARMORY_SITES[2]
@@ -88,13 +93,19 @@ func _room():
 				p.grenades = 2
 				sim._apply_chest_reward(p,"cosmic","decoy")
 		net.launch(sim.state)
-	elif net.roster[net.local_id].cls != slot-1:
-		net.select(slot-1)
+	elif net.roster[net.local_id].cls != Catalog.SELECTABLE_CLASSES[slot-1]:
+		net._choose.rpc_id(1,2,slot%4)
+		net.select(Catalog.SELECTABLE_CLASSES[slot-1],slot%4)
 
 func _start(snapshot):
-	if snapshot.players.size() != count or snapshot.players[net.local_id].cls != slot-1:
-		_fail("Wrong start state")
+	if snapshot.players.size() != count:
+		_fail("Wrong player count at launch")
 		return
+	for player in snapshot.players.values():
+		var player_slot: int = player.name.trim_prefix("P").to_int()
+		if player.cls != Catalog.SELECTABLE_CLASSES[player_slot-1] or player.skin != player_slot%4:
+			_fail("Class or skin differs from the lobby")
+			return
 	print("START ",slot," / ",net.epoch)
 	frames = 0
 	if net.epoch == 2 and not server:

@@ -25,7 +25,7 @@ static func leg(side: int, accent: Color) -> ArrayMesh:
 	m.box(Vector3(0,-.17,0),Vector3(.33,.065,.33),BOOT,.06)
 	m.box(Vector3(.13*side,-.16,.01),Vector3(.13,.21,.23),STRAP,.025,Basis.IDENTITY,.025)
 	m.box(Vector3(x,-.48,0),Vector3(.26,.39,.29),BOOT,.055,Basis(X,.09),.02)
-	m.box(Vector3(x,-.39,.12),Vector3(.25,.23,.14),VEST,.05,Basis(X,.1),.04)
+	m.box(Vector3(x,-.39,.12),Vector3(.25,.23,.14),VEST.lerp(accent,.24),.05,Basis(X,.1),.04)
 	m.box(Vector3(x,-.39,.19),Vector3(.14,.08,.03),STRAP,.01)
 	m.box(Vector3(x,-.56,.025),Vector3(.29,.1,.31),BASE,.05)
 	m.box(Vector3(x,-.595,.026),Vector3(.292,.033,.314),accent,.05)
@@ -35,12 +35,12 @@ static func leg(side: int, accent: Color) -> ArrayMesh:
 	return m.mesh()
 
 static func helmet(accent: Color, cls := 0, elite := false) -> ArrayMesh:
-	return Helmet.closed(cls,accent,elite)
+	return Helmet.closed(cls,accent,elite,SHELL.lerp(accent,.52))
 
 static func _vest(m: Shapes, accent: Color):
 	m.box(Vector3(0,.817,0),Vector3(.609,.224,.37),BOOT,.07,Basis.IDENTITY,.04)
 	m.box(Vector3(0,1.22,0),Vector3(.719,.61,.43),BASE,.088,Basis.IDENTITY,.081)
-	m.box(Vector3(0,1.215,.065),Vector3(.631,.487,.475),VEST,.079,Basis.IDENTITY,.061)
+	m.box(Vector3(0,1.215,.065),Vector3(.631,.487,.475),VEST.lerp(accent,.29),.079,Basis.IDENTITY,.061)
 	m.box(Vector3(0,1.406,.268),Vector3(.307,.098,.067),BOOT,.02)
 	m.box(Vector3(0,1.41,.303),Vector3(.215,.032,.014),accent)
 	m.box(Vector3(0,1.495,.00),Vector3(.659,.122,.495),STRAP,.10,Basis.IDENTITY,.033)
@@ -238,7 +238,7 @@ static func torso(cls: int, accent: Color, menu: bool, include_weapon := true, e
 			elbow = Vector3(.42,1.079,.433)
 		var axis := (palm-elbow).normalized()
 		m.beam(shoulder,elbow,.26,.267,BASE,.049)
-		m.box(shoulder,Vector3(.291,.281,.369),SHELL,.061,Basis(Z,.29*side),.053)
+		m.box(shoulder,Vector3(.291,.281,.369),SHELL.lerp(accent,.57),.061,Basis(Z,.29*side),.053)
 		m.box(shoulder+Vector3(.035*side,-.079,.00),Vector3(.302,.074,.379),accent,.066,Basis(Z,.29*side))
 		m.box(shoulder+Vector3(.137*side,.036,.00),Vector3(.03,.098,.16),STRAP,.009,Basis(Z,.29*side))
 		m.box(shoulder+Vector3(.155*side,.036,.00),Vector3(.011,.026,.097),TRIM,0,Basis(Z,.29*side))

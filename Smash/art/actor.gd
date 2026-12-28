@@ -30,6 +30,7 @@ var legs := []
 var model := Node3D.new()
 var kind := ""
 var cls := 0
+var skin := 0
 var phase := 0.0
 var kick := 0.0
 var stride := 0.0
@@ -57,6 +58,7 @@ var _snapshot_duration := 0.0
 func setup(key:String, data:Dictionary, entity_id := 0):
 	kind = key
 	cls = data.get("cls",0)
+	skin = Catalog.skin_id(cls,data.get("skin",0))
 	root_pos = data.pos
 	position = Vector3(root_pos.x,Arena.ground_height(root_pos),root_pos.y)
 	phase = float(get_instance_id()%37)*.49
@@ -87,11 +89,11 @@ func setup(key:String, data:Dictionary, entity_id := 0):
 		return
 	torso = MeshInstance3D.new()
 	hat = MeshInstance3D.new()
-	var id := kind+str(cls)
+	var id := _body_key(kind,cls,skin)
 	size_factor = 1.88 if kind=="boss" else (.88 if kind=="runner" else 1.0)
 	var hero := kind=="soldier"
 	var elite := kind=="elite"
-	_cache_body(kind, cls)
+	_cache_body(kind,cls,skin)
 	model.scale = Vector3.ONE*size_factor
 	torso.mesh = cache[id][0]
 	hat.mesh = cache[id][1]
@@ -117,7 +119,7 @@ func setup(key:String, data:Dictionary, entity_id := 0):
 	if hero:
 		_update_weapon_stage(data.get("weapon_stage",Catalog.FINAL_WEAPON_STAGE))
 		var m := Shapes.new()
-		var tint := Color(Catalog.CLASSES[cls].color,0)
+		var tint := Color(Catalog.skin_color(cls,skin),0)
 		m.arc(Vector3(0,.117,0),.837,.052,tint,.0,TAU,36)
 		m.arc(Vector3(0,.119,0),.931,.079,tint,PI*.435,PI*.565,7)
 		m.place(self,false)
@@ -252,16 +254,19 @@ func muzzle_position() -> Vector2:
 	return Vector2(point.x,point.z)
 
 static func prepare_soldier(class_id: int) -> void:
-	_cache_body("soldier", class_id)
-	_cache_weapon(class_id, 0)
+	_cache_body("soldier",class_id,0)
+	_cache_weapon(class_id,0,0)
 
-static func _cache_body(key: String, class_id: int) -> void:
-	var id := key + str(class_id)
+static func _body_key(kind_key: String, class_id: int, skin_id: int) -> String:
+	return "%s:%d:%d" % [kind_key,class_id,skin_id]
+
+static func _cache_body(key: String, class_id: int, skin_id: int) -> void:
+	var id := _body_key(key,class_id,skin_id)
 	if cache.has(id):
 		return
 	if key in ["soldier", "elite"]:
 		var elite := key == "elite"
-		var color: Color = Color("ce5254") if elite else Catalog.CLASSES[class_id].color
+		var color := Color("ce5254") if elite else Catalog.skin_color(class_id,skin_id)
 		cache[id] = [Soldier.torso(class_id, color, false, false, true) if elite else null,
 			Soldier.helmet(color, class_id, elite), Soldier.leg(-1, color), Soldier.leg(1, color)]
 		if elite:
@@ -269,10 +274,10 @@ static func _cache_body(key: String, class_id: int) -> void:
 	else:
 		cache[id] = _infected(key)
 
-static func _cache_weapon(class_id: int, stage: int) -> void:
-	var key := Vector2i(class_id, stage)
+static func _cache_weapon(class_id: int, stage: int, skin_id: int) -> void:
+	var key := Vector3i(class_id,stage,skin_id)
 	if not weapon_poses.has(key):
-		var accent: Color = Catalog.CLASSES[class_id].color
+		var accent := Catalog.skin_color(class_id,skin_id)
 		weapon_poses[key] = [Soldier.torso(class_id, accent, false, false, false, stage), Soldier.weapon(class_id, accent, stage)]
 
 func _update_weapon_stage(stage: int):
@@ -280,8 +285,8 @@ func _update_weapon_stage(stage: int):
 	if stage == weapon_stage:
 		return
 	weapon_stage = stage
-	var key := Vector2i(cls, stage)
-	_cache_weapon(cls, stage)
+	var key := Vector3i(cls,stage,skin)
+	_cache_weapon(cls,stage,skin)
 	torso.mesh = weapon_poses[key][0]
 	weapon.mesh = weapon_poses[key][1]
 	muzzle = Soldier.weapon_length(cls,stage)+.36

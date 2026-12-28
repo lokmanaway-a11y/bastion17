@@ -91,11 +91,11 @@ func start(roster: Dictionary) -> void:
 	state = {
 		"players": {}, "enemies": {}, "drops": {}, "throwables": {}, "beacons": {}, "opened": [],
 		"wave": 0, "dogs": false, "boss": false, "boss_kind": "", "elite": false, "left": 0,
-		"wendigo_active": false,
+		"wendigo_active": false, "escaped": false,
 		"armory_pos": Arena.ARMORY_SITES.pick_random(),
 		"phase": "break", "timer": 0.0, "time": 0.0, "freeze": 0.0
 	}
-	Economy.start(state)
+	Economy.start(state, roster.size())
 	events.clear()
 	_soldiers.clear()
 	_brains.clear()
@@ -115,6 +115,7 @@ func start(roster: Dictionary) -> void:
 		var spawn: Vector2 = Arena.STARTS[state.players.size()]
 		state.players[id] = {
 			"name": roster[id].name, "cls": roster[id].cls,
+			"skin": Catalog.skin_id(cls, roster[id].get("skin", 0)),
 			"pos": spawn, "aim": Vector2.UP, "life": "alive",
 			"hp": spec.hp, "cash": 0, "kills": 0, "mag": 0, "weapon_stage": 0,
 			"reload": 0.0, "hurt": 0.0, "revive": 0.0, "reviver": 0,
@@ -143,7 +144,7 @@ func remove_player(id: int) -> void:
 	state.players.erase(id)
 	state.beacons.erase(id)
 	_soldiers.erase(id)
-	if _living().is_empty() and not _second_chance_pending():
+	if not state.escaped and _living().is_empty() and not _second_chance_pending():
 		state.phase = "over"
 
 func _living() -> Array:
@@ -157,6 +158,10 @@ func step(dt: float, inputs: Dictionary) -> void:
 	if state.is_empty() or state.phase == "over" or dt <= 0:
 		return
 	state.time += dt
+	if state.phase == "escaping":
+		if Economy.escape_progress(state) >= 1.0:
+			state.phase = "over"
+		return
 	state.freeze = maxf(0.0, state.freeze - dt)
 	Cosmiques.step_world(self, dt)
 	Economy.step(self, dt)
@@ -164,6 +169,8 @@ func step(dt: float, inputs: Dictionary) -> void:
 		_step_player(id, inputs.get(id, {}), dt)
 	_revive_nearby(inputs, dt)
 	_interact(inputs)
+	if state.escaped:
+		return
 	_step_throwables(dt)
 	_step_drops(dt)
 	_step_sentinel_drones()
@@ -232,6 +239,8 @@ func _prepare_wave() -> void:
 		var base_count: int = 14 + (5 + room_count) * state.wave + 3 * room_count
 		base_count += roundi(2.0 * pow(late_waves, 1.30))
 		var count := roundi(base_count * (1.0 + 0.60 * (state.players.size() - 1)))
+		if state.boss_kind == "raclure":
+			count = ceili(count * 0.5)
 		for i in count:
 			if state.dogs and state.boss_kind != "symbiote":
 				_pending.append("dog")
@@ -273,7 +282,7 @@ func _prepare_wave() -> void:
 
 func _open_room_count() -> int:
 	var count: int = state.opened.size()
-	for room in [Arena.MARKET, Arena.CASINO, Arena.WORKSHOP]:
+	for room in [Arena.MARKET, Arena.WORKSHOP, Arena.BUNKER]:
 		if Arena.room_is_open(room, state.opened):
 			count += 1
 	return count
@@ -524,6 +533,8 @@ func _interact(inputs: Dictionary) -> void:
 			continue
 		if not Economy.interact(self, id):
 			_try_door(id)
+		if state.escaped:
+			return
 
 func _try_buy_weapon(id: int, annex: int) -> void:
 	var p: Dictionary = state.players[id]
@@ -706,7 +717,7 @@ func _shot_perks(id: int, p: Dictionary, impact: Vector2, reach: float, weapon_d
 		var targets: Array[Vector2] = []
 		for eid: int in _nearby_enemies(origin, Perks.ELECTRIC_RADIUS).slice(0, 4):
 			var enemy: Dictionary = state.enemies[eid]
-			if not _is_boss(enemy):
+			if not is_freeze_immune(enemy):
 				enemy.electric_until = state.time + 0.7
 			bonus_hits[eid] = bonus_hits.get(eid, 0) + roundi(weapon_damage * 0.50)
 			targets.append(enemy.pos)
@@ -721,7 +732,7 @@ func _shot_perks(id: int, p: Dictionary, impact: Vector2, reach: float, weapon_d
 			enemy.burn_until = state.time + 3.0
 			brain.burn_damage = maxi(1, roundi(main_hits[eid] * 0.10))
 			brain.burn_owner = id
-		if not _is_boss(enemy) and Perks.level(p, "cryo") > 0 and _rng.randf() < 0.15:
+		if not is_freeze_immune(enemy) and Perks.level(p, "cryo") > 0 and _rng.randf() < 0.15:
 			enemy.cryo_until = state.time + 2.0
 
 func _nearby_enemies(origin: Vector2, reach: float) -> Array:
@@ -911,6 +922,7 @@ func _kill(killer: int, eid: int, enemy: Dictionary, credit_bonus := 0) -> void:
 		var reward: int = KILL_REWARD[enemy.kind] + credit_bonus if id == killer else 20
 		p.cash += roundi(reward * CREDIT_FACTOR * (1.0 + 0.05 * Perks.level(p, "hazard_pay"))) * (2 if p.cash_buff > 0 else 1)
 	events.append({"type": "kill", "pos": enemy.pos, "kind": enemy.kind, "id": killer})
+	Economy.record_train_kill(self, killer, enemy)
 	_until_drop -= 1
 	if _until_drop <= 0:
 		_until_drop = _rng.randi_range(10, 16)
@@ -1368,6 +1380,8 @@ func _spawn_site(kind: String, alive: Array) -> Vector2:
 	var best := -INF
 	var sites: Array = _wendigo_sites() if kind == "wendigo" else Arena.SPAWNS
 	var enemies: Array = state.enemies.values()
+	var fighting_in_bunker := kind in Economy.TRAIN_ZOMBIES and not Economy.train_charged(state) \
+		and alive.any(func(player: Dictionary): return Arena.TRAIN_CHAMBER.has_point(player.pos))
 	for point: Dictionary in sites:
 		if not Arena.room_is_open(point.room, state.opened):
 			continue
@@ -1375,6 +1389,8 @@ func _spawn_site(kind: String, alive: Array) -> Vector2:
 		for p: Dictionary in alive:
 			distance = minf(distance, point.pos.distance_to(p.pos))
 		var score := _rng.randf_range(0, 7) - absf(distance - 14) * 0.35
+		if fighting_in_bunker and point.room == Arena.BUNKER:
+			score += 7.0
 		if distance < 8:
 			score -= (8 - distance) * 5
 		for other: Dictionary in enemies:
@@ -1400,7 +1416,7 @@ func _step_enemies(alive: Array, dt: float) -> void:
 		var e: Dictionary = state.enemies[ids[i]]
 		e.hurt = maxf(0.0, e.hurt - dt)
 		e.melee_time = maxf(0.0, e.melee_time - dt)
-		if not _is_boss(e) and (state.freeze > 0.0 or e.get("electric_until", 0.0) > state.time):
+		if not is_freeze_immune(e) and (state.freeze > 0.0 or e.get("electric_until", 0.0) > state.time):
 			continue
 		var ai: Dictionary = _brains[ids[i]]
 		if e.variant == "wrapped":
@@ -1467,7 +1483,7 @@ func _horde_separation(ids: Array) -> PackedVector2Array:
 		cells[cell].append(index)
 	for index in ids.size():
 		var e: Dictionary = state.enemies[ids[index]]
-		if not _is_boss(e) and (state.freeze > 0.0 or e.get("electric_until", 0.0) > state.time):
+		if not is_freeze_immune(e) and (state.freeze > 0.0 or e.get("electric_until", 0.0) > state.time):
 			continue
 		var radius: float = _brains[ids[index]].radius
 		for x in range(-1, 2):
@@ -1485,11 +1501,14 @@ func _horde_separation(ids: Array) -> PackedVector2Array:
 					pushes[neighbor] -= push
 	return pushes
 
-func _is_boss(e: Dictionary) -> bool:
+static func is_freeze_immune(e: Dictionary) -> bool:
 	return e.kind in LARGE_ENEMIES or e.kind in PERSONAL_CHEST_ENEMIES or e.kind == "elite"
 
+func _is_boss(e: Dictionary) -> bool:
+	return is_freeze_immune(e)
+
 func _enemy_slow(e: Dictionary) -> float:
-	return 1.0 if _is_boss(e) else minf(Perks.slow_factor(e, state.time), Cosmiques.slow_factor(e, state.time))
+	return 1.0 if is_freeze_immune(e) else minf(Perks.slow_factor(e, state.time), Cosmiques.slow_factor(e, state.time))
 
 func _step_burn(eid: int) -> void:
 	var e: Dictionary = state.enemies[eid]
@@ -1842,7 +1861,7 @@ func _hurt(p: Dictionary, damage: int) -> void:
 		var radius := 3.0
 		for eid: int in _nearby_enemies(p.pos, radius):
 			var enemy: Dictionary = state.enemies[eid]
-			if _is_boss(enemy):
+			if is_freeze_immune(enemy):
 				continue
 			var direction: Vector2 = p.pos.direction_to(enemy.pos)
 			if direction.is_zero_approx():
@@ -1876,7 +1895,7 @@ func _hurt(p: Dictionary, damage: int) -> void:
 		events.append({"type": "down", "id": id, "pos": p.pos})
 
 func _rebuild_geometry() -> void:
-	_solids = Arena.obstacles(state.opened, state.armory_pos)
+	_solids = Arena.obstacles(state.opened, state.armory_pos, true, Economy.train_gate_open(state))
 	_grid = _make_grid(Arena.BOUNDS, MOB_RADIUS)
 	_boss_grid = _make_grid(Arena.BOUNDS, BOSS_RADIUS)
 	_navigation_grids = {MOB_RADIUS: _grid, BOSS_RADIUS: _boss_grid}

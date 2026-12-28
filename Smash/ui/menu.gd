@@ -6,6 +6,7 @@ const PROFILE := "user://profile.cfg"
 signal command(what: String, data: Dictionary)
 
 var selected := 0
+var skin := 0
 var muted := false
 var best := 0
 var new_record := false
@@ -31,6 +32,7 @@ var _pad_text := ""
 var _pad_caps := false
 var _elapsed := 0.0
 var _select_time := 0.0
+var _skins := {}
 
 
 func _ready() -> void:
@@ -54,6 +56,14 @@ func _load_profile() -> void:
 	file.load(PROFILE)
 	nickname.text = str(file.get_value("player", "name", "Soldat %02d" % randi_range(10,99)))
 	best = maxi(0, int(str(file.get_value("player","best",0))))
+	var saved_class := int(str(file.get_value("player","class",0)))
+	if saved_class in Catalog.SELECTABLE_CLASSES:
+		selected = saved_class
+	var saved_skins = file.get_value("player","skins",{})
+	if saved_skins is Dictionary:
+		for cls in Catalog.SELECTABLE_CLASSES:
+			_skins[cls] = Catalog.skin_id(cls,int(str(saved_skins.get(cls,0))))
+	skin = _skins.get(selected,0)
 	muted = file.get_value("audio","muted",false) == true
 	controls.deadzone = clampf(float(file.get_value("input","deadzone",Controls.DEFAULT_DEADZONE)),Controls.MIN_DEADZONE,Controls.MAX_DEADZONE)
 	AudioServer.set_bus_mute(0,muted)
@@ -69,6 +79,8 @@ func _save_profile() -> void:
 	var who := nickname.text.strip_edges()
 	file.set_value("player","name",who if who else "Soldat")
 	file.set_value("player","best",best)
+	file.set_value("player","class",selected)
+	file.set_value("player","skins",_skins)
 	file.set_value("audio","muted",muted)
 	file.set_value("input","deadzone",controls.deadzone)
 	if file.save(PROFILE) != OK:
@@ -141,6 +153,7 @@ func show_lobby(team: Dictionary, me: int, ip: String) -> void:
 	local_id = me
 	if me in team:
 		selected = team[me].cls
+		skin = team[me].get("skin",0)
 	switch("lobby")
 
 
@@ -385,14 +398,20 @@ func _act(action: String) -> void:
 		_key_action(action)
 		return
 	if action.begins_with("pick") or action in ["prev","next"]:
-		if action == "prev":
-			selected = posmod(selected-1, Catalog.CLASSES.size())
-		elif action == "next":
-			selected = (selected+1) % Catalog.CLASSES.size()
+		if action in ["prev","next"]:
+			var classes := Catalog.SELECTABLE_CLASSES
+			var direction := -1 if action == "prev" else 1
+			selected = classes[posmod(classes.find(selected)+direction,classes.size())]
 		else:
 			selected = int(action.trim_prefix("pick"))
+		skin = _skins.get(selected,0)
 		_select_time = 0.22
-		command.emit("select", {"cls":selected})
+		_send_selection()
+		return
+	if action.begins_with("skin"):
+		skin = Catalog.skin_id(selected,int(action.trim_prefix("skin")))
+		_skins[selected] = skin
+		_send_selection()
 		return
 	match action:
 		"mute":
@@ -400,7 +419,7 @@ func _act(action: String) -> void:
 			_save_profile()
 			command.emit("mute",{"muted":muted})
 		"copy_tunnel":
-			DisplayServer.clipboard_set("cloudflared tunnel --url http://127.0.0.1:27118")
+			DisplayServer.clipboard_set("cloudflared tunnel --protocol http2 --url http://127.0.0.1:27118")
 			message_time = 2.0
 		"copy_code":
 			DisplayServer.clipboard_set("#" + address.get_slice("#",1))
@@ -433,12 +452,17 @@ func _act(action: String) -> void:
 			if who.is_empty():
 				who = "Soldat"
 			_save_profile()
-			var data := {"name":who,"cls":selected}
+			var data := {"name":who,"cls":selected,"skin":skin}
 			if action == "join":
 				data["ip"] = remote.text.strip_edges()
 			command.emit(action,data)
 		_:
 			command.emit(action,{})
+
+
+func _send_selection() -> void:
+	_save_profile()
+	command.emit("select",{"cls":selected,"skin":skin})
 
 
 func _draw() -> void:
@@ -570,23 +594,25 @@ func _brand(x: float, y: float) -> void:
 func _class_picker(x: float, t: float, w: float) -> void:
 	var soldier: Dictionary = Catalog.CLASSES[selected]
 	var tint: Color = soldier.color
+	var classes := Catalog.SELECTABLE_CLASSES
 	txt(x,t+12,"CHOISIR UNE CLASSE",mono,13,FADED)
 	line(x+165,t+7,x+w-70,t+7,HAIR)
-	txt(x+w,t+12,"%02d / %02d" % [selected+1,Catalog.CLASSES.size()],mono,13,tint,1)
-	var cell := (w - 5*6)/6
-	for i in Catalog.CLASSES.size():
-		var item: Dictionary = Catalog.CLASSES[i]
+	txt(x+w,t+12,"%02d / %02d" % [classes.find(selected)+1,classes.size()],mono,13,tint,1)
+	var cell := (w - (classes.size()-1)*6)/classes.size()
+	for i in classes.size():
+		var cls: int = classes[i]
+		var item: Dictionary = Catalog.CLASSES[cls]
 		var item_color: Color = item.color
 		var box := Rect2(x + (cell+6)*i,t+26,cell,70)
-		var hot := _target("pick%d"%i,box)
-		var chosen := selected == i
+		var hot := _target("pick%d"%cls,box)
+		var chosen := selected == cls
 		var ink := INK if chosen else (item_color if hot else WHITE)
 		var fill := item_color if chosen else (Color("22404a") if hot else PANEL)
 		cut(box,fill,7,item_color if hot or chosen else HAIR)
 		var c := box.get_center()
-		firearm(i,c-Vector2(0,9),53,ink,fill)
+		firearm(cls,c-Vector2(0,9),65,ink,fill)
 		txt(c.x,c.y+23,item.weapon,bold,16,ink,0.5)
-	var bar_y := t + 125
+	var bar_y := t + 109
 	txt(x,bar_y+15,soldier.name.to_upper(),bold,38,WHITE)
 	cross(x+w-66,bar_y+6,tint,7)
 	txt(x+w,bar_y+11,"%d PV"%soldier.hp,body,16,tint,1)
@@ -595,15 +621,34 @@ func _class_picker(x: float, t: float, w: float) -> void:
 	var values := [str(soldier.damage),str(soldier.rpm),(str(soldier.reach).trim_suffix(".0") + " m"),str(soldier.mag)]
 	if soldier.pellets > 1:
 		values[0] += " × %d" % soldier.pellets
-	var fills := [sqrt(float(soldier.damage * soldier.pellets)/215.0),soldier.rpm/950.0,soldier.reach/42.0,soldier.mag/100.0]
+	var fills := [sqrt(float(soldier.damage)/46.0),soldier.rpm/950.0,soldier.reach/23.0,soldier.mag/100.0]
 	var pitch := (w+18.0)/4.0
 	for i in 4:
 		var left := x + pitch*i
-		txt(left,t+207,stats[i],mono,12,FADED)
-		txt(left,t+238,values[i],bold,27,WHITE)
+		txt(left,t+181,stats[i],mono,12,FADED)
+		txt(left,t+210,values[i],bold,27,WHITE)
 		var f := clampf(fills[i],0.07,1.0)
-		slab(left,t+250,pitch-18,4,HAIR)
-		slab(left,t+250,(pitch-18)*f*(1.0-_select_time*1.6),4,tint)
+		slab(left,t+219,pitch-18,4,HAIR)
+		slab(left,t+219,(pitch-18)*f*(1.0-_select_time*1.6),4,tint)
+	_skin_picker(x,t+235,w)
+
+
+func _skin_picker(x: float, y: float, w: float) -> void:
+	var finishes: Array = Catalog.SKINS[selected]
+	var chosen: Dictionary = finishes[skin]
+	var swatch_w := 33.0
+	var start := x+w-finishes.size()*swatch_w-5.0*(finishes.size()-1)
+	txt(x,y+21,"COLORIS",mono,13,FADED)
+	txt(x+76,y+22,chosen.name,bold,22,chosen.color,0,start-x-86)
+	for i in finishes.size():
+		var box := Rect2(start+i*(swatch_w+5.0),y,swatch_w,29)
+		var hot := _target("skin%d"%i,box)
+		var paint: Color = finishes[i].color
+		cut(box,DARK,5,WHITE if i == skin else (paint if hot else HAIR))
+		cut(box.grow(-5.0),paint,3)
+		if i == skin:
+			var center := box.get_center()
+			draw_polyline(PackedVector2Array([center+Vector2(-6,0),center+Vector2(-2,4),center+Vector2(6,-4)]),INK,2.4,true)
 
 
 func _model_selector(cx: float, y: float) -> void:
@@ -619,8 +664,9 @@ func _model_selector(cx: float, y: float) -> void:
 	slab(cx-103,y-21,206,42,DARK)
 	chevrons(cx-78,y-6,soldier.color)
 	txt(cx+12,y+7,soldier.name.to_upper(),bold,22,WHITE,0.5)
-	for i in Catalog.CLASSES.size():
-		slab(cx-58+20*i,y+30,16,3,soldier.color if i == selected else HAIR)
+	var classes := Catalog.SELECTABLE_CLASSES
+	for i in classes.size():
+		slab(cx-38+20*i,y+30,16,3,soldier.color if classes[i] == selected else HAIR)
 
 
 func _status(note: String) -> void:
@@ -652,15 +698,16 @@ func _lobby(x: float, y: float, w: float) -> void:
 		var id: int = ids[i]
 		var member: Dictionary = roster[id]
 		var unit: Dictionary = Catalog.CLASSES[member.cls]
+		var tint := Catalog.skin_color(member.cls,member.get("skin",0))
 		var own := id == local_id
 		cut(r,PANEL,4,MINT if own else HAIR)
-		person(x+21,top+14,unit.color,0.8)
+		person(x+21,top+14,tint,0.8)
 		txt(x+40,top+20,member.name,body,17,WHITE,0,166)
 		var tag := "HÔTE" if id == 1 else ""
 		if own:
 			tag = "VOUS" if id != 1 else "VOUS · HÔTE"
 		txt(x+216,top+19,tag,mono,12,MINT if own else FADED)
-		txt(x+w-16,top+20,unit.name.to_upper(),bold,17,unit.color,1)
+		txt(x+w-16,top+20,unit.name.to_upper(),bold,17,tint,1)
 	_class_picker(x,y+289,w)
 	if host:
 		_button("start","LANCER LA PARTIE",Rect2(x,y+565,w,54),true)
@@ -811,7 +858,9 @@ func _over() -> void:
 	var total := 0
 	for member in team.values():
 		total += member.kills
-	var p := _panel(540,480,"FIN DE PARTIE   /   BASTION 17","ESCOUADE TOMBÉE" if is_network else "SOLDAT TOMBÉ",RED)
+	var escaped: bool = results.get("escaped",false)
+	var title := "ÉVACUATION RÉUSSIE" if escaped else ("ESCOUADE TOMBÉE" if is_network else "SOLDAT TOMBÉ")
+	var p := _panel(540,480,"FIN DE PARTIE   /   BASTION 17",title,MINT if escaped else RED)
 	txt(p.x,p.y+138,"MANCHE %02d" % results.wave,bold,27,MINT)
 	var kill_label := "ÉLIMINATION" if total == 1 else "ÉLIMINATIONS"
 	txt(p.x+476,p.y+135,"%d %s" % [total,kill_label],mono,14,WHITE,1)

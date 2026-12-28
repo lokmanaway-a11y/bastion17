@@ -44,6 +44,7 @@ const PERSONAL_CHEST_ENEMIES := ["big_brother", "draugr", "white_lady"]
 const HORDE_CELL := 3.0
 const WHITE_LADY_ESCORT := 3
 const STANDARD_BONUSES := ["heal", "shield", "cash", "freeze"]
+const WENDIGO_CHASE_SPEED_FACTOR := 0.85
 const WENDIGO_DASH_RANGE := 10.0
 const WENDIGO_DASH_SPEED := 15.0
 const WENDIGO_DASH_WINDUP := 0.72
@@ -1759,7 +1760,7 @@ func _hunt_wendigo(e: Dictionary, ai: Dictionary, nearest: Dictionary, alive: Ar
 	if ai.contact <= 0.0 and _near(e.pos, target.pos, 1.45, 1.15):
 		_wendigo_knockback(e, target, ai.damage, 2.15)
 		ai.contact = 0.92
-	ai.speed = maxf(ai.base_speed, _player_move_speed(target))
+	ai.speed = maxf(ai.base_speed, _player_move_speed(target)) * WENDIGO_CHASE_SPEED_FACTOR
 	_chase_point(e, ai, target.pos, push, dt, 0.95)
 
 func _step_wendigo_dash(e: Dictionary, ai: Dictionary, dt: float) -> void:

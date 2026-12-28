@@ -723,7 +723,9 @@ func _test_bosses() -> void:
 	old_pos = wendigo.pos
 	sim._step_enemies(sim._living(), DT)
 	_expect(not wendigo.hidden and wendigo.pos != old_pos, "Le Wendigo reste visible et avance pendant le gel")
-	_expect(sim._brains[wendigo_id].speed >= sim._player_move_speed(p), "Vitesse de poursuite au moins égale à la cible")
+	var wendigo_ai: Dictionary = sim._brains[wendigo_id]
+	var expected_chase_speed := maxf(wendigo_ai.base_speed, sim._player_move_speed(p)) * 0.85
+	_expect(is_equal_approx(wendigo_ai.speed, expected_chase_speed), "Vitesse de poursuite réduite de 15 % après comparaison avec la cible")
 	var hits := {}
 	sim._shot_ray(Vector2.ZERO, Vector2.RIGHT, 15.0, 1, 21, hits)
 	_expect(hits.get(wendigo_id, 0) == 42, "La balle perforante percute deux fois le Wendigo")
